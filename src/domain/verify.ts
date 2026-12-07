@@ -62,6 +62,52 @@ export function isQuoteGrounded(quote: string, sourceText: string): boolean {
   return matched / qTokens.length >= 0.75;
 }
 
+function verifyExtractedFacts(
+  extraction: GeminiExtraction,
+  sourceMessage: string,
+  weather: WeatherSnapshot,
+): { facts: VerifiedFact[]; groundingScorePct: number } {
+  const weatherFactText = `${weather.districtName} ${weather.temperatureC}C ${weather.rainProbabilityPct}% rain ${weather.windSpeedKmh} km/h ${weather.weatherSummary}`;
+  const facts: VerifiedFact[] = extraction.facts.map((f) => {
+    const claim = redactUnverifiedPhones(f.claim);
+    if (isQuoteGrounded(f.evidenceQuote, sourceMessage)) {
+      return { claim, evidenceQuote: f.evidenceQuote, status: 'grounded' };
+    }
+    if (isQuoteGrounded(f.evidenceQuote, weatherFactText)) {
+      return { claim, evidenceQuote: f.evidenceQuote, status: 'weather_verified' };
+    }
+    return { claim, evidenceQuote: f.evidenceQuote, status: 'unverified' };
+  });
+
+  facts.unshift({
+    claim: `Live weather (${weather.districtName}): ${weather.temperatureC}°C, ${weather.rainProbabilityPct}% rain chance, ${weather.windSpeedKmh} km/h wind.`,
+    evidenceQuote: weather.weatherSummary,
+    status: 'weather_verified',
+  });
+
+  const groundedCount = facts.filter((f) => f.status !== 'unverified').length;
+  const groundingScorePct =
+    facts.length > 0 ? Math.round((groundedCount / facts.length) * 100) : 100;
+  return { facts, groundingScorePct };
+}
+
+function buildSanitizedTranslations(extraction: GeminiExtraction) {
+  return {
+    en: {
+      summary: redactUnverifiedPhones(extraction.summaryEn),
+      steps: extraction.stepsEn.map(redactUnverifiedPhones),
+    },
+    hi: {
+      summary: redactUnverifiedPhones(extraction.summaryHi),
+      steps: extraction.stepsHi.map(redactUnverifiedPhones),
+    },
+    bn: {
+      summary: redactUnverifiedPhones(extraction.summaryBn),
+      steps: extraction.stepsBn.map(redactUnverifiedPhones),
+    },
+  };
+}
+
 export function buildVerifiedActionCard(params: {
   extraction: GeminiExtraction;
   sourceMessage: string;
@@ -82,45 +128,12 @@ export function buildVerifiedActionCard(params: {
     ...ruleEval.extraContacts,
   ];
   const contacts = resolveVerifiedContacts(combinedContactKeys);
-
-  // Grounding check: verify every extracted fact against input text or live weather
-  const weatherFactText = `${params.weather.districtName} ${params.weather.temperatureC}C ${params.weather.rainProbabilityPct}% rain ${params.weather.windSpeedKmh} km/h ${params.weather.weatherSummary}`;
-  const verifiedFacts: VerifiedFact[] = params.extraction.facts.map((f) => {
-    const claimClean = redactUnverifiedPhones(f.claim);
-    if (isQuoteGrounded(f.evidenceQuote, params.sourceMessage)) {
-      return { claim: claimClean, evidenceQuote: f.evidenceQuote, status: 'grounded' };
-    }
-    if (isQuoteGrounded(f.evidenceQuote, weatherFactText)) {
-      return { claim: claimClean, evidenceQuote: f.evidenceQuote, status: 'weather_verified' };
-    }
-    return { claim: claimClean, evidenceQuote: f.evidenceQuote, status: 'unverified' };
-  });
-
-  // Always inject a live-weather verified fact
-  verifiedFacts.unshift({
-    claim: `Live weather (${params.weather.districtName}): ${params.weather.temperatureC}°C, ${params.weather.rainProbabilityPct}% rain chance, ${params.weather.windSpeedKmh} km/h wind.`,
-    evidenceQuote: params.weather.weatherSummary,
-    status: 'weather_verified',
-  });
-
-  const groundedCount = verifiedFacts.filter((f) => f.status !== 'unverified').length;
-  const groundingScorePct =
-    verifiedFacts.length > 0 ? Math.round((groundedCount / verifiedFacts.length) * 100) : 100;
-
-  const translations = {
-    en: {
-      summary: redactUnverifiedPhones(params.extraction.summaryEn),
-      steps: params.extraction.stepsEn.map(redactUnverifiedPhones),
-    },
-    hi: {
-      summary: redactUnverifiedPhones(params.extraction.summaryHi),
-      steps: params.extraction.stepsHi.map(redactUnverifiedPhones),
-    },
-    bn: {
-      summary: redactUnverifiedPhones(params.extraction.summaryBn),
-      steps: params.extraction.stepsBn.map(redactUnverifiedPhones),
-    },
-  };
+  const { facts: verifiedFacts, groundingScorePct } = verifyExtractedFacts(
+    params.extraction,
+    params.sourceMessage,
+    params.weather,
+  );
+  const translations = buildSanitizedTranslations(params.extraction);
 
   // Escalate severity if deterministic critical hazard triggered
   const hasCriticalHazard = ruleEval.hazards.some((h) => h.severity === 'critical');

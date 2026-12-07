@@ -84,6 +84,54 @@ export function detectPromptInjection(text: string): boolean {
   return INJECTION_PATTERNS.some((pattern) => pattern.test(text));
 }
 
+function addSprayWeatherHazards(
+  isSpraying: boolean,
+  weather: WeatherSnapshot,
+  hazards: HazardFlag[],
+  extraContacts: Set<ContactKey>,
+): void {
+  if (isSpraying && weather.rainProbabilityPct >= 60) {
+    hazards.push({
+      code: 'SPRAY_BEFORE_RAIN',
+      severity: 'critical',
+      title: `Do Not Spray: ${weather.rainProbabilityPct}% Rain Probability`,
+      detail: `Live weather for ${weather.districtName} shows high rain chance. Spraying now will wash chemicals into groundwater, cause crop loss, and waste money.`,
+      blocksAction: true,
+    });
+  }
+  if (isSpraying && weather.windSpeedKmh >= 20) {
+    hazards.push({
+      code: 'HIGH_WIND_DRIFT',
+      severity: 'warning',
+      title: `High Wind Drift Risk (${weather.windSpeedKmh} km/h)`,
+      detail:
+        'Wind speeds above 20 km/h cause pesticide spray drift onto neighboring fields, water sources, and the applicator.',
+      blocksAction: true,
+    });
+  }
+  if (weather.temperatureC >= 40) {
+    hazards.push({
+      code: 'HEATWAVE_FIELD_RISK',
+      severity: 'critical',
+      title: `Extreme Heatwave Alert (${weather.temperatureC}°C)`,
+      detail:
+        'Avoid outdoor spraying or heavy field labor between 11:00 AM and 4:00 PM. Hydrate frequently with ORS/water and watch for dizziness.',
+      blocksAction: true,
+    });
+    extraContacts.add('AMBULANCE');
+  }
+  if (isSpraying) {
+    hazards.push({
+      code: 'PPE_REQUIRED',
+      severity: 'info',
+      title: 'Mandatory Protective Gear (PPE) Checklist',
+      detail:
+        'Always wear chemical-resistant gloves, a mask/respirator, long sleeves, and eye protection; wash hands and clothes separately after spraying.',
+      blocksAction: false,
+    });
+  }
+}
+
 export function evaluateDeterministicHazards(params: {
   message: string;
   weather: WeatherSnapshot;
@@ -138,49 +186,7 @@ export function evaluateDeterministicHazards(params: {
     });
   }
 
-  if (isSpraying && params.weather.rainProbabilityPct >= 60) {
-    hazards.push({
-      code: 'SPRAY_BEFORE_RAIN',
-      severity: 'critical',
-      title: `Do Not Spray: ${params.weather.rainProbabilityPct}% Rain Probability`,
-      detail: `Live weather for ${params.weather.districtName} shows high rain chance. Spraying now will wash chemicals into groundwater, cause crop loss, and waste money.`,
-      blocksAction: true,
-    });
-  }
-
-  if (isSpraying && params.weather.windSpeedKmh >= 20) {
-    hazards.push({
-      code: 'HIGH_WIND_DRIFT',
-      severity: 'warning',
-      title: `High Wind Drift Risk (${params.weather.windSpeedKmh} km/h)`,
-      detail:
-        'Wind speeds above 20 km/h cause pesticide spray drift onto neighboring fields, water sources, and the applicator.',
-      blocksAction: true,
-    });
-  }
-
-  if (params.weather.temperatureC >= 40) {
-    hazards.push({
-      code: 'HEATWAVE_FIELD_RISK',
-      severity: 'critical',
-      title: `Extreme Heatwave Alert (${params.weather.temperatureC}°C)`,
-      detail:
-        'Avoid outdoor spraying or heavy field labor between 11:00 AM and 4:00 PM. Hydrate frequently with ORS/water and watch for dizziness.',
-      blocksAction: true,
-    });
-    extraContacts.add('AMBULANCE');
-  }
-
-  if (isSpraying) {
-    hazards.push({
-      code: 'PPE_REQUIRED',
-      severity: 'info',
-      title: 'Mandatory Protective Gear (PPE) Checklist',
-      detail:
-        'Always wear chemical-resistant gloves, a mask/respirator, long sleeves, and eye protection; wash hands and clothes separately after spraying.',
-      blocksAction: false,
-    });
-  }
+  addSprayWeatherHazards(isSpraying, params.weather, hazards, extraContacts);
 
   if (CROP_LOSS_KEYWORDS.some((kw) => combined.includes(kw))) {
     hazards.push({

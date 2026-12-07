@@ -30,35 +30,26 @@ export function validateAttachmentMagicBytes(
   return { ok: true, byteLength: buf.byteLength, cleanBase64 };
 }
 
+const MAGIC_CHECKERS: Record<AllowedMimeType, (buf: Buffer) => boolean> = {
+  'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  'image/png': (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,
+  'image/webp': (b) =>
+    b.byteLength >= 12 &&
+    b.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    b.subarray(8, 12).toString('ascii') === 'WEBP',
+  'application/pdf': (b) => b.subarray(0, 4).toString('ascii') === '%PDF',
+  'audio/webm': (b) => b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3,
+  'audio/ogg': (b) => b.subarray(0, 4).toString('ascii') === 'OggS',
+  'audio/wav': (b) =>
+    b.byteLength >= 12 &&
+    b.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    b.subarray(8, 12).toString('ascii') === 'WAVE',
+  'audio/mpeg': (b) =>
+    b.subarray(0, 3).toString('ascii') === 'ID3' ||
+    (b[0] === 0xff && ((b[1] ?? 0) & 0xe0) === 0xe0),
+};
+
 function matchesMagicBytes(buf: Buffer, mime: AllowedMimeType): boolean {
   if (buf.byteLength < 4) return false;
-  switch (mime) {
-    case 'image/jpeg':
-      return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
-    case 'image/png':
-      return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
-    case 'image/webp':
-      return (
-        buf.byteLength >= 12 &&
-        buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
-        buf.subarray(8, 12).toString('ascii') === 'WEBP'
-      );
-    case 'application/pdf':
-      return buf.subarray(0, 4).toString('ascii') === '%PDF';
-    case 'audio/webm':
-      return buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3;
-    case 'audio/ogg':
-      return buf.subarray(0, 4).toString('ascii') === 'OggS';
-    case 'audio/wav':
-      return (
-        buf.byteLength >= 12 &&
-        buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
-        buf.subarray(8, 12).toString('ascii') === 'WAVE'
-      );
-    case 'audio/mpeg':
-      return (
-        buf.subarray(0, 3).toString('ascii') === 'ID3' ||
-        (buf[0] === 0xff && ((buf[1] ?? 0) & 0xe0) === 0xe0)
-      );
-  }
+  return MAGIC_CHECKERS[mime](buf);
 }
