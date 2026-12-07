@@ -30,7 +30,7 @@ export function createApp(options?: { rateLimitMax?: number }): Express {
   app.use(compression());
   app.use(express.json({ limit: '8mb' }));
 
-  const rateMax = options?.rateLimitMax ?? Number(process.env.RATE_LIMIT_MAX || 30);
+  const rateMax = options?.rateLimitMax ?? Number(process.env.RATE_LIMIT_MAX || 120);
   app.use('/api', createApiRateLimiter(rateMax), createApiRouter());
 
   const publicDir = resolvePublicDir();

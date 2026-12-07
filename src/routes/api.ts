@@ -5,11 +5,17 @@ import {
   AcknowledgeRequestSchema,
   AnalyzeRequestSchema,
   ChatRequestSchema,
+  LocationOverrideSchema,
 } from '../domain/schema.js';
 import { buildVerifiedActionCard, type ActionCard } from '../domain/verify.js';
 import { LruTtlCache } from '../services/cache.js';
 import { answerFollowUpQuestion, extractStructuredGuidance } from '../services/gemini.js';
-import { DISTRICTS, fetchDistrictWeather } from '../services/weather.js';
+import {
+  DISTRICTS,
+  fetchCoordinatesWeather,
+  fetchDistrictWeather,
+  searchIndianLocations,
+} from '../services/weather.js';
 
 export const DEMO_SCENARIOS = [
   {
@@ -63,6 +69,44 @@ export function createApiRouter(): Router {
     res.json({ demos: DEMO_SCENARIOS });
   });
 
+  router.get('/locations/search', async (req, res, next) => {
+    try {
+      const q = String(req.query.q || '').trim();
+      if (q.length < 2 || q.length > 80) {
+        res.status(400).json({
+          error: 'validation_error',
+          message: 'Query parameter q must be between 2 and 80 characters.',
+        });
+        return;
+      }
+      const locations = await searchIndianLocations(q);
+      res.json({ locations });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/weather/coords', async (req, res, next) => {
+    try {
+      const parsed = LocationOverrideSchema.safeParse({
+        name: String(req.query.name || 'Custom Location'),
+        state: typeof req.query.state === 'string' ? req.query.state : undefined,
+        latitude: Number(req.query.lat),
+        longitude: Number(req.query.lon),
+      });
+      if (!parsed.success) {
+        res
+          .status(400)
+          .json({ error: 'validation_error', message: 'Invalid lat/lon coordinates.' });
+        return;
+      }
+      const weather = await fetchCoordinatesWeather(parsed.data);
+      res.json({ weather });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get('/weather/:districtId', async (req, res, next) => {
     try {
       const weather = await fetchDistrictWeather(req.params.districtId);
@@ -100,7 +144,9 @@ export function createApiRouter(): Router {
         }
       }
 
-      const weather = await fetchDistrictWeather(input.districtId);
+      const weather = input.locationOverride
+        ? await fetchCoordinatesWeather(input.locationOverride)
+        : await fetchDistrictWeather(input.districtId);
       const cacheKey = LruTtlCache.hashKey({
         districtId: weather.districtId,
         message: input.message,
@@ -227,7 +273,9 @@ export function createApiRouter(): Router {
         return;
       }
 
-      const weather = await fetchDistrictWeather(parsed.data.districtId);
+      const weather = parsed.data.locationOverride
+        ? await fetchCoordinatesWeather(parsed.data.locationOverride)
+        : await fetchDistrictWeather(parsed.data.districtId);
       const result = await answerFollowUpQuestion({
         question: parsed.data.question,
         language: parsed.data.language,

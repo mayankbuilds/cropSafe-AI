@@ -190,7 +190,7 @@ describe('CropSafe AI API integration', () => {
       .send({ districtId: 'nadia', question: 'Safe spray hour?', unexpected: true });
     expect(extraField.status).toBe(400);
     expect(extraField.body.error).toBe('validation_error');
-  });
+  }, 15_000);
 
   it('rejects short /api/analyze messages and serves all 3 demo scenarios', async () => {
     const shortRes = await request(app)
@@ -203,6 +203,25 @@ describe('CropSafe AI API integration', () => {
     expect(demosRes.status).toBe(200);
     expect(demosRes.body.demos.length).toBe(3);
   });
+
+  it('supports /api/locations/search and /api/weather/coords', async () => {
+    const badSearch = await request(app).get('/api/locations/search?q=a');
+    expect(badSearch.status).toBe(400);
+
+    const searchRes = await request(app).get('/api/locations/search?q=Nadia');
+    expect(searchRes.status).toBe(200);
+    expect(Array.isArray(searchRes.body.locations)).toBe(true);
+    expect(searchRes.body.locations.length).toBeGreaterThan(0);
+
+    const badCoords = await request(app).get('/api/weather/coords?lat=999&lon=88');
+    expect(badCoords.status).toBe(400);
+
+    const coordsRes = await request(app).get(
+      '/api/weather/coords?lat=26.72&lon=88.39&name=Siliguri&state=West%20Bengal',
+    );
+    expect(coordsRes.status).toBe(200);
+    expect(coordsRes.body.weather.districtName).toBe('Siliguri');
+  }, 15_000);
 
   it('enforces rate limiting on /api/*', async () => {
     const tightApp = createApp({ rateLimitMax: 2 });

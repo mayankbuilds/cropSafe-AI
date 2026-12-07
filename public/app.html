@@ -159,6 +159,17 @@
                 <div class="field">
                   <label for="districtSelect">District (Live Weather Auto-Fetched)</label>
                   <select id="districtSelect" name="districtId"></select>
+                  <div class="location-search-row">
+                    <input
+                      id="locationSearchInput"
+                      type="search"
+                      placeholder="Search any Indian city or village..."
+                      aria-label="Search any Indian city or village"
+                    />
+                    <button type="button" id="locationSearchBtn" class="btn">Search</button>
+                    <button type="button" id="gpsLocationBtn" class="btn">Use GPS</button>
+                  </div>
+                  <div id="locationResults" class="demo-row" aria-live="polite"></div>
                 </div>
 
                 <div class="field">

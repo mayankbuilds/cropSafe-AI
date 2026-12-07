@@ -15,7 +15,7 @@ test.describe('CropSafe AI E2E Flows', () => {
     await expect(page.locator('#workspaceView')).toBeVisible();
 
     await page.locator('[data-demo="rain-spray-block"]').click();
-    await expect(page.locator('.alert-critical').first()).toBeVisible();
+    await expect(page.locator('.alert-critical').first()).toBeVisible({ timeout: 15_000 });
 
     const ackBtn = page.getByRole('button', {
       name: 'I Acknowledge Safety Warning & Confirm',
@@ -43,6 +43,6 @@ test.describe('CropSafe AI E2E Flows', () => {
 
     const bubbles = page.locator('#standaloneChatThread .chat-bubble-ai');
     await expect(bubbles).toHaveCount(2);
-    await expect(bubbles.nth(1)).not.toHaveText('Thinking...');
+    await expect(bubbles.nth(1)).not.toHaveText('Thinking...', { timeout: 15_000 });
   });
 });

@@ -9,17 +9,17 @@
   --primary: #111827;
   --primary-hover: #1f2937;
   --primary-text: #ffffff;
-  --accent-green-bg: #dcfce7;
-  --accent-green-text: #14532d;
-  --critical-bg: #fef2f2;
-  --critical-border: #dc2626;
-  --critical-text: #991b1b;
-  --warn-bg: #ffedd5;
-  --warn-border: #ea580c;
-  --warn-text: #9a3412;
-  --ok-bg: #dcfce7;
-  --ok-border: #16a34a;
-  --ok-text: #14532d;
+  --accent-green-bg: #edf4f0;
+  --accent-green-text: #234739;
+  --critical-bg: #fbf3f2;
+  --critical-border: #cfa09c;
+  --critical-text: #7f2925;
+  --warn-bg: #faf5eb;
+  --warn-border: #d7be93;
+  --warn-text: #734c18;
+  --ok-bg: #edf4f0;
+  --ok-border: #b6cfc2;
+  --ok-text: #234739;
   --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 30px rgba(15, 23, 42, 0.04);
   --shadow-pill: 0 2px 10px rgba(15, 23, 42, 0.07);
   --radius-lg: 22px;
@@ -157,7 +157,7 @@ a {
   width: 36px;
   height: 36px;
   border-radius: 11px;
-  background: linear-gradient(135deg, #111827 0%, #14532d 100%);
+  background: linear-gradient(135deg, #111827 0%, #234739 100%);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -338,13 +338,13 @@ textarea:focus-visible {
 }
 
 .btn-danger {
-  background: var(--critical-border);
-  border-color: var(--critical-border);
+  background: #8c2d29;
+  border-color: #8c2d29;
   color: #ffffff;
 }
 
 .btn-danger:hover {
-  background: #b91c1c;
+  background: #732320;
 }
 
 .btn-active {
@@ -431,8 +431,8 @@ textarea:focus-visible {
 }
 
 .weather-banner {
-  background: linear-gradient(90deg, #f0fdf4 0%, #f8fafc 100%);
-  border: 1px solid #bbf7d0;
+  background: linear-gradient(90deg, #f3f7f4 0%, #f8fafc 100%);
+  border: 1px solid #c9dcd1;
   border-radius: 12px;
   padding: 0.85rem 1rem;
   margin-bottom: 1rem;
@@ -707,6 +707,19 @@ textarea:focus-visible {
 .workspace-grid[hidden],
 .assistant-view[hidden] {
   display: none !important;
+}
+
+.location-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+  align-items: center;
+}
+
+.location-search-row input {
+  flex: 1;
+  min-width: 180px;
 }
 
 #standaloneChatForm {

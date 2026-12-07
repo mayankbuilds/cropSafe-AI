@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DISTRICTS, fetchDistrictWeather, findDistrict } from '../../src/services/weather.js';
+import {
+  DISTRICTS,
+  fetchCoordinatesWeather,
+  fetchDistrictWeather,
+  findDistrict,
+  searchIndianLocations,
+} from '../../src/services/weather.js';
 
 describe('weather service', () => {
   it('parses Open-Meteo live response and classifies hourly spray windows', async () => {
@@ -50,4 +56,33 @@ describe('weather service', () => {
       expect(snap.hourlyWindows).toHaveLength(4);
     },
   );
+
+  it('searches Indian locations via Open-Meteo Geocoding and falls back locally offline', async () => {
+    const okFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        results: [
+          { id: 101, name: 'Siliguri', admin1: 'West Bengal', latitude: 26.72, longitude: 88.39 },
+        ],
+      }),
+    }) as unknown as typeof fetch;
+    const liveRes = await searchIndianLocations('Siliguri', okFetch);
+    expect(liveRes[0]?.name).toBe('Siliguri');
+    expect(liveRes[0]?.state).toBe('West Bengal');
+
+    const failFetch = vi.fn().mockRejectedValue(new Error('offline')) as unknown as typeof fetch;
+    const fallbackRes = await searchIndianLocations('Nashik', failFetch);
+    expect(fallbackRes[0]?.name).toBe('Nashik');
+  });
+
+  it('fetches weather for custom GPS coordinates with fallback', async () => {
+    const failFetch = vi.fn().mockRejectedValue(new Error('offline')) as unknown as typeof fetch;
+    const snap = await fetchCoordinatesWeather(
+      { latitude: 26.72, longitude: 88.39, name: 'Siliguri', state: 'West Bengal' },
+      failFetch,
+    );
+    expect(snap.districtName).toBe('Siliguri');
+    expect(snap.state).toBe('West Bengal');
+    expect(snap.hourlyWindows).toHaveLength(4);
+  });
 });

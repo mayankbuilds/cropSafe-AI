@@ -168,11 +168,106 @@ function buildFallbackWindows(tempC: number, rainPct: number, windKmh: number): 
   ];
 }
 
+export interface GeocodedLocation {
+  id: string;
+  name: string;
+  state: string;
+  latitude: number;
+  longitude: number;
+}
+
+export async function searchIndianLocations(
+  query: string,
+  fetchFn?: typeof fetch,
+): Promise<GeocodedLocation[]> {
+  const clean = query.trim();
+  if (clean.length < 2) return [];
+
+  const doFetch = fetchFn ?? fetch;
+  const url =
+    `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(clean)}` +
+    `&count=6&language=en&format=json&countryCode=IN`;
+
+  try {
+    const res = await doFetch(url, { signal: AbortSignal.timeout(3500) });
+    if (!res.ok) throw new Error(`Open-Meteo Geocoding HTTP ${res.status}`);
+    const data = (await res.json()) as {
+      results?: Array<{
+        id?: number;
+        name?: string;
+        admin1?: string;
+        latitude?: number;
+        longitude?: number;
+      }>;
+    };
+    const results = (data.results ?? [])
+      .filter(
+        (r) =>
+          typeof r.name === 'string' &&
+          typeof r.latitude === 'number' &&
+          typeof r.longitude === 'number',
+      )
+      .map((r) => ({
+        id: `geo-${r.id ?? `${r.latitude?.toFixed(2)}-${r.longitude?.toFixed(2)}`}`,
+        name: r.name as string,
+        state: r.admin1 || 'India',
+        latitude: r.latitude as number,
+        longitude: r.longitude as number,
+      }));
+    if (results.length > 0) return results;
+  } catch {
+    // Fall back to local district filter when geocoding is unreachable
+  }
+
+  const qLower = clean.toLowerCase();
+  return DISTRICTS.filter(
+    (d) => d.name.toLowerCase().includes(qLower) || d.state.toLowerCase().includes(qLower),
+  ).map((d) => ({
+    id: d.id,
+    name: d.name,
+    state: d.state,
+    latitude: d.latitude,
+    longitude: d.longitude,
+  }));
+}
+
+export async function fetchCoordinatesWeather(
+  params: {
+    latitude: number;
+    longitude: number;
+    name?: string;
+    state?: string;
+    districtId?: string;
+  },
+  fetchFn?: typeof fetch,
+): Promise<WeatherSnapshot> {
+  const customId =
+    params.districtId || `coords-${params.latitude.toFixed(2)}-${params.longitude.toFixed(2)}`;
+  const point: DistrictInfo = {
+    id: customId,
+    name: params.name?.trim() || 'Custom Location',
+    state: params.state?.trim() || 'India',
+    latitude: params.latitude,
+    longitude: params.longitude,
+    fallbackTempC: 30,
+    fallbackRainPct: 20,
+    fallbackWindKmh: 12,
+  };
+  return fetchWeatherForPoint(point, fetchFn);
+}
+
 export async function fetchDistrictWeather(
   districtId: string,
   fetchFn?: typeof fetch,
 ): Promise<WeatherSnapshot> {
   const district = findDistrict(districtId);
+  return fetchWeatherForPoint(district, fetchFn);
+}
+
+async function fetchWeatherForPoint(
+  district: DistrictInfo,
+  fetchFn?: typeof fetch,
+): Promise<WeatherSnapshot> {
   if (!fetchFn) {
     const cached = weatherCache.get(district.id);
     if (cached) return cached;

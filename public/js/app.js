@@ -3,6 +3,7 @@ const state = {
   demos: [],
   attachments: [],
   currentCard: null,
+  customLocation: null,
   mediaRecorder: null,
   audioChunks: [],
 };
@@ -24,6 +25,10 @@ const assistantView = document.getElementById('assistantView');
 const standaloneChatThread = document.getElementById('standaloneChatThread');
 const standaloneChatForm = document.getElementById('standaloneChatForm');
 const standaloneChatInput = document.getElementById('standaloneChatInput');
+const locationSearchInput = document.getElementById('locationSearchInput');
+const locationSearchBtn = document.getElementById('locationSearchBtn');
+const gpsLocationBtn = document.getElementById('gpsLocationBtn');
+const locationResults = document.getElementById('locationResults');
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -68,11 +73,7 @@ async function loadInitialData() {
   }
 }
 
-async function refreshWeather(districtId) {
-  weatherBanner.textContent = 'Fetching live weather...';
-  const res = await fetch(`/api/weather/${encodeURIComponent(districtId)}`);
-  const data = await res.json();
-  const w = data.weather;
+function renderWeatherBanner(w) {
   if (!w) return;
   weatherBanner.textContent = '';
   weatherBanner.appendChild(
@@ -93,9 +94,72 @@ async function refreshWeather(districtId) {
   }
 }
 
+async function refreshWeather(districtId) {
+  weatherBanner.textContent = 'Fetching live weather...';
+  const res = await fetch(`/api/weather/${encodeURIComponent(districtId)}`);
+  const data = await res.json();
+  renderWeatherBanner(data.weather);
+}
+
+async function selectCustomLocation(loc) {
+  state.customLocation = {
+    name: loc.name,
+    state: loc.state || 'India',
+    latitude: Number(loc.latitude),
+    longitude: Number(loc.longitude),
+  };
+  let opt = districtSelect.querySelector('option[data-custom="true"]');
+  if (!opt) {
+    opt = document.createElement('option');
+    opt.setAttribute('data-custom', 'true');
+    districtSelect.prepend(opt);
+  }
+  opt.value = 'custom';
+  opt.textContent = `${state.customLocation.name}, ${state.customLocation.state} (Custom)`;
+  districtSelect.value = 'custom';
+  if (locationResults) locationResults.textContent = '';
+
+  weatherBanner.textContent = `Fetching live weather for ${state.customLocation.name}...`;
+  const q = new URLSearchParams({
+    lat: String(state.customLocation.latitude),
+    lon: String(state.customLocation.longitude),
+    name: state.customLocation.name,
+    state: state.customLocation.state,
+  });
+  const res = await fetch(`/api/weather/coords?${q.toString()}`);
+  const data = await res.json();
+  renderWeatherBanner(data.weather);
+}
+
+async function searchLocations() {
+  if (!locationSearchInput || !locationResults) return;
+  const query = locationSearchInput.value.trim();
+  if (query.length < 2) {
+    locationResults.textContent = 'Enter at least 2 characters to search.';
+    return;
+  }
+  locationResults.textContent = 'Searching Indian cities & villages...';
+  const res = await fetch(`/api/locations/search?q=${encodeURIComponent(query)}`);
+  const data = await res.json();
+  const locs = data.locations || [];
+  locationResults.textContent = '';
+  if (locs.length === 0) {
+    locationResults.textContent = 'No matching location found.';
+    return;
+  }
+  for (const loc of locs) {
+    const btn = el('button', 'btn', `${loc.name}, ${loc.state}`);
+    btn.type = 'button';
+    btn.addEventListener('click', () => selectCustomLocation(loc));
+    locationResults.appendChild(btn);
+  }
+}
+
 async function runDemo(demoId) {
   const demo = state.demos.find((d) => d.id === demoId);
   if (!demo) return;
+  switchView('workspace');
+  state.customLocation = null;
   state.attachments = [];
   fileInput.value = '';
   districtSelect.value = demo.districtId;
@@ -112,24 +176,43 @@ const UI_LABELS = {
     intakeHeading: '1. Messy Farmer Intake',
     cardHeading: '2. Verified Action Card',
     assistantHeading: 'CropSafe AI Agronomy & Safety Assistant',
+    districtLabel: 'District (Live Weather Auto-Fetched)',
+    cropLabel: 'Crop / Context (Optional)',
+    messageLabel: 'Describe Issue (Optional if photo/voice attached)',
+    fileLabel: 'Attach Leaf / Bottle Photo, PDF, or Audio (up to 4)',
     submitBtn: 'Verify & Generate Action Card',
     voiceBtn: 'Record Voice Note',
+    riskGateText:
+      'Safety Risk Gate (422 Protected): Review hazards below and acknowledge before acting.',
+    ackBtnText: 'I Acknowledge Safety Warning & Confirm',
   },
   hi: {
     pageTitle: 'ट्राइएज कार्यक्षेत्र',
     intakeHeading: '1. किसान इनपुट (फोटो / आवाज़ / संदेश)',
     cardHeading: '2. सत्यापित एक्शन कार्ड',
     assistantHeading: 'क्रॉपसेफ एआई कृषि और सुरक्षा सहायक',
+    districtLabel: 'जिला (लाइव मौसम स्वतः प्राप्त)',
+    cropLabel: 'फसल / संदर्भ (वैकल्पिक)',
+    messageLabel: 'समस्या लिखें (फोटो/आवाज़ होने पर वैकल्पिक)',
+    fileLabel: 'पत्ती / बोतल की फोटो, PDF, या ऑडियो संलग्न करें (अधिकतम 4)',
     submitBtn: 'सत्यापित करें और एक्शन कार्ड बनाएं',
     voiceBtn: 'आवाज़ रिकॉर्ड करें',
+    riskGateText: 'सुरक्षा जोखिम गेट (422 सुरक्षित): आगे बढ़ने से पहले नीचे दिए गए खतरों को स्वीकार करें।',
+    ackBtnText: 'मैं सुरक्षा चेतावनी स्वीकार और पुष्टि करता/करती हूँ',
   },
   bn: {
     pageTitle: 'ট্রায়াজ ওয়ার্কস্পেস',
     intakeHeading: '১. কৃষকের ইনপুট (ছবি / ভয়েস / বার্তা)',
     cardHeading: '২. যাচাইকৃত অ্যাকশন কার্ড',
     assistantHeading: 'ক্রপসেফ এআই কৃষি ও সুরক্ষা সহায়ক',
+    districtLabel: 'জেলা (লাইভ আবহাওয়া স্বয়ংক্রিয়)',
+    cropLabel: 'ফসল / প্রসঙ্গ (ঐচ্ছিক)',
+    messageLabel: 'সমস্যার বিবরণ লিখুন (ছবি/ভয়েস থাকলে ঐচ্ছিক)',
+    fileLabel: 'পাতা / বোতলের ছবি, PDF, বা অডিও যুক্ত করুন (সর্বোচ্চ ৪টি)',
     submitBtn: 'যাচাই করুন ও অ্যাকশন কার্ড তৈরি করুন',
     voiceBtn: 'ভয়েস নোট রেকর্ড করুন',
+    riskGateText: 'সুরক্ষা ঝুঁকি গেট (422 সুরক্ষিত): কাজ করার আগে নিচের ঝুঁকিগুলি পড়ে নিশ্চিত করুন।',
+    ackBtnText: 'আমি সুরক্ষা সতর্কতা স্বীকার ও নিশ্চিত করছি',
   },
 };
 
@@ -145,10 +228,18 @@ function setLanguage(lang) {
   const cardHeading = document.getElementById('card-heading');
   const assistantHeading = document.getElementById('assistant-heading');
   const submitBtn = analyzeForm?.querySelector('button[type="submit"]');
+  const districtLbl = document.querySelector('label[for="districtSelect"]');
+  const cropLbl = document.querySelector('label[for="cropInput"]');
+  const msgLbl = document.querySelector('label[for="messageInput"]');
+  const fileLbl = document.querySelector('label[for="fileInput"]');
   if (pageTitle) pageTitle.textContent = t.pageTitle;
   if (intakeHeading) intakeHeading.textContent = t.intakeHeading;
   if (cardHeading) cardHeading.textContent = t.cardHeading;
   if (assistantHeading) assistantHeading.textContent = t.assistantHeading;
+  if (districtLbl) districtLbl.textContent = t.districtLabel;
+  if (cropLbl) cropLbl.textContent = t.cropLabel;
+  if (msgLbl) msgLbl.textContent = t.messageLabel;
+  if (fileLbl) fileLbl.textContent = t.fileLabel;
   if (submitBtn) submitBtn.textContent = t.submitBtn;
   if (voiceBtn && (!state.mediaRecorder || state.mediaRecorder.state !== 'recording')) {
     voiceBtn.textContent = t.voiceBtn;
@@ -176,15 +267,10 @@ function renderCard(card) {
   cardOutput.appendChild(headerRow);
 
   if (card.requiresRiskAck && !card.riskAcknowledged) {
+    const t = UI_LABELS[state.language] || UI_LABELS.en;
     const gate = el('div', 'alert alert-critical');
-    gate.appendChild(
-      el(
-        'strong',
-        '',
-        'Safety Risk Gate (422 Protected): Review hazards below and acknowledge before acting.',
-      ),
-    );
-    const ackBtn = el('button', 'btn btn-danger', 'I Acknowledge Safety Warning & Confirm');
+    gate.appendChild(el('strong', '', t.riskGateText));
+    const ackBtn = el('button', 'btn btn-danger', t.ackBtnText);
     ackBtn.type = 'button';
     ackBtn.addEventListener('click', async () => {
       await fetch('/api/acknowledge', {
@@ -465,6 +551,7 @@ async function submitAnalysis() {
     language: state.language,
     cropHint: cropInput.value.trim() || undefined,
     attachments: state.attachments.length > 0 ? state.attachments : undefined,
+    locationOverride: state.customLocation || undefined,
   };
 
   const res = await fetch('/api/analyze', {
@@ -481,7 +568,46 @@ async function submitAnalysis() {
   renderCard(data.actionCard);
 }
 
-districtSelect.addEventListener('change', () => refreshWeather(districtSelect.value));
+districtSelect.addEventListener('change', () => {
+  if (districtSelect.value !== 'custom') {
+    state.customLocation = null;
+  }
+  refreshWeather(districtSelect.value);
+});
+if (locationSearchBtn) {
+  locationSearchBtn.addEventListener('click', searchLocations);
+}
+if (locationSearchInput) {
+  locationSearchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      searchLocations();
+    }
+  });
+}
+if (gpsLocationBtn) {
+  gpsLocationBtn.addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      if (locationResults) locationResults.textContent = 'GPS is unavailable in this browser.';
+      return;
+    }
+    if (locationResults) locationResults.textContent = 'Reading GPS coordinates...';
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        selectCustomLocation({
+          name: 'My GPS Location',
+          state: 'India',
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+        });
+      },
+      () => {
+        if (locationResults) locationResults.textContent = 'GPS permission denied or unavailable.';
+      },
+      { timeout: 8000 },
+    );
+  });
+}
 document
   .querySelectorAll('[data-lang]')
   .forEach((btn) =>
@@ -612,6 +738,7 @@ async function sendStandaloneChat(messageText) {
         contextSummary: state.currentCard?.summary
           ? String(state.currentCard.summary).slice(0, 800)
           : undefined,
+        locationOverride: state.customLocation || undefined,
       }),
     });
     const data = await res.json();

@@ -27,6 +27,17 @@ export const AttachmentSchema = z
 
 export type AttachmentInput = z.infer<typeof AttachmentSchema>;
 
+export const LocationOverrideSchema = z
+  .object({
+    name: z.string().min(1).max(80),
+    state: z.string().max(60).optional(),
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+  })
+  .strict();
+
+export type LocationOverride = z.infer<typeof LocationOverrideSchema>;
+
 export const AnalyzeRequestSchema = z
   .object({
     districtId: z.string().min(2).max(60),
@@ -35,6 +46,7 @@ export const AnalyzeRequestSchema = z
     cropHint: z.string().max(80).optional(),
     attachments: z.array(AttachmentSchema).max(4).optional(),
     acknowledgeRisk: z.boolean().optional(),
+    locationOverride: LocationOverrideSchema.optional(),
   })
   .strict();
 
@@ -56,6 +68,7 @@ export const ChatRequestSchema = z
     question: z.string().min(3).max(1000),
     language: LanguageSchema.default('en'),
     contextSummary: z.string().max(800).optional(),
+    locationOverride: LocationOverrideSchema.optional(),
   })
   .strict();
 
