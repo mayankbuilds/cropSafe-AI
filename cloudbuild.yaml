@@ -1,0 +1,18 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ['build', '-t', 'gcr.io/$PROJECT_ID/cropsafe-ai', '.']
+  - name: gcr.io/cloud-builders/docker
+    args: ['push', 'gcr.io/$PROJECT_ID/cropsafe-ai']
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - cropsafe-ai
+      - --image=gcr.io/$PROJECT_ID/cropsafe-ai
+      - --region=asia-south1
+      - --platform=managed
+      - --allow-unauthenticated
+      - --min-instances=0
+images:
+  - gcr.io/$PROJECT_ID/cropsafe-ai

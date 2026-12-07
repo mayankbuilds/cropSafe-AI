@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CropSafe AI Workspace — Verified Action Card</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    />
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to workspace</a>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Workspace navigation">
+        <div class="sidebar-top">
+          <a class="brand" href="/">
+            <span class="brand-mark" aria-hidden="true">CS</span>
+            <span>CropSafe AI</span>
+          </a>
+          <nav class="sidebar-nav">
+            <a class="nav-item" href="/">
+              <span class="nav-label">
+                <svg
+                  class="nav-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                </svg>
+                <span>Overview</span>
+              </span>
+            </a>
+            <button type="button" id="navWorkspaceBtn" class="nav-item active">
+              <span class="nav-label">
+                <svg
+                  class="nav-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+                <span>Triage Workspace</span>
+              </span>
+              <span class="count-pill count-pill-green">Live</span>
+            </button>
+            <button type="button" id="navAssistantBtn" class="nav-item">
+              <span class="nav-label">
+                <svg
+                  class="nav-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+                <span>AI Assistant</span>
+              </span>
+              <span class="count-pill count-pill-green">Chat</span>
+            </button>
+            <button type="button" class="nav-item" data-demo="rain-spray-block">
+              <span class="nav-label">
+                <svg
+                  class="nav-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
+                  />
+                </svg>
+                <span>Demo: Toxic Spray</span>
+              </span>
+              <span class="count-pill count-pill-peach">1</span>
+            </button>
+            <button type="button" class="nav-item" data-demo="chemical-exposure">
+              <span class="nav-label">
+                <svg
+                  class="nav-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+                </svg>
+                <span>Demo: Exposure</span>
+              </span>
+              <span class="count-pill count-pill-peach">2</span>
+            </button>
+            <button type="button" class="nav-item" data-demo="hail-crop-loss">
+              <span class="nav-label">
+                <svg
+                  class="nav-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                </svg>
+                <span>Demo: Hailstorm</span>
+              </span>
+              <span class="count-pill count-pill-green">3</span>
+            </button>
+          </nav>
+        </div>
+        <div class="sidebar-footer">
+          <strong>Gemini 3.5 Flash Lite</strong>
+          <span>Open-Meteo Live · WCAG 2.2 AA</span>
+        </div>
+      </aside>
+
+      <main id="main-content" class="main-area">
+        <div class="page-content">
+          <header class="topbar">
+            <h1 class="page-title">Triage Workspace</h1>
+            <div class="nav-controls" aria-label="Language and accessibility controls">
+              <div role="group" aria-label="Language switcher">
+                <button type="button" class="btn btn-active" data-lang="en">English</button>
+                <button type="button" class="btn" data-lang="hi">हिन्दी</button>
+                <button type="button" class="btn" data-lang="bn">বাংলা</button>
+              </div>
+              <button type="button" id="fontToggleBtn" class="btn" aria-pressed="false">
+                A / +A
+              </button>
+            </div>
+          </header>
+
+          <div id="workspaceView" class="workspace-grid">
+            <section class="bento-card" aria-labelledby="intake-heading">
+              <h2 id="intake-heading">1. Messy Farmer Intake</h2>
+              <div id="weatherBanner" class="weather-banner" aria-live="polite">
+                Loading live district weather...
+              </div>
+
+              <form id="analyzeForm">
+                <div class="field">
+                  <label for="districtSelect">District (Live Weather Auto-Fetched)</label>
+                  <select id="districtSelect" name="districtId"></select>
+                </div>
+
+                <div class="field">
+                  <label for="cropInput">Crop / Context (Optional)</label>
+                  <input
+                    id="cropInput"
+                    name="cropHint"
+                    type="text"
+                    placeholder="e.g., Paddy, Cotton, Mustard"
+                  />
+                </div>
+
+                <div class="field">
+                  <label for="messageInput"
+                    >Describe Issue (Optional if photo/voice attached)</label
+                  >
+                  <textarea
+                    id="messageInput"
+                    name="message"
+                    rows="4"
+                    placeholder="Paste a message, pesticide label text, or attach a crop/bottle photo below..."
+                  ></textarea>
+                </div>
+
+                <div class="field">
+                  <label for="fileInput">Attach Leaf / Bottle Photo, PDF, or Audio (up to 4)</label>
+                  <input
+                    id="fileInput"
+                    type="file"
+                    multiple
+                    capture="environment"
+                    accept="image/jpeg,image/png,image/webp,application/pdf,audio/*"
+                  />
+                </div>
+
+                <div class="demo-row">
+                  <button type="button" id="voiceBtn" class="btn">Record Voice Note</button>
+                  <button type="submit" id="submitBtn" class="btn btn-primary">
+                    Verify &amp; Generate Action Card
+                  </button>
+                </div>
+              </form>
+              <p id="formStatus" aria-live="polite"></p>
+            </section>
+
+            <section class="bento-card" aria-labelledby="card-heading">
+              <h2 id="card-heading">2. Verified Action Card</h2>
+              <div id="cardOutput" aria-live="polite">
+                <p>Select a demo scenario in the sidebar or submit an issue to generate a card.</p>
+              </div>
+              <div id="historyBox" class="bento-mt" aria-live="polite"></div>
+            </section>
+          </div>
+
+          <section
+            id="assistantView"
+            class="bento-card assistant-view"
+            hidden
+            aria-labelledby="assistant-heading"
+          >
+            <h2 id="assistant-heading">CropSafe AI Agronomy &amp; Safety Assistant</h2>
+            <p>
+              Ask any question about crop diseases, safe pesticide timing, protective gear (PPE), or
+              weather risks in English, हिन्दी, or বাংলা.
+            </p>
+            <div id="standaloneChatThread" class="chat-thread" aria-live="polite">
+              <div class="chat-bubble chat-bubble-ai">
+                Hello! Select a district in the workspace or ask me anything about crop care,
+                neem/organic alternatives, or safe spray timing.
+              </div>
+            </div>
+            <div class="demo-row">
+              <button
+                type="button"
+                class="btn"
+                data-quick-chat="When is the safest hour to spray today?"
+              >
+                Safest spray hour?
+              </button>
+              <button
+                type="button"
+                class="btn"
+                data-quick-chat="Can I use neem oil instead of chemical pesticide?"
+              >
+                Neem oil alternative?
+              </button>
+              <button
+                type="button"
+                class="btn"
+                data-quick-chat="What PPE gear is required for spraying?"
+              >
+                Required PPE gear?
+              </button>
+            </div>
+            <form id="standaloneChatForm" class="demo-row">
+              <input
+                id="standaloneChatInput"
+                type="text"
+                placeholder="Ask CropSafe AI Assistant..."
+                aria-label="Ask CropSafe AI Assistant"
+                required
+              />
+              <button type="submit" class="btn btn-primary">Send</button>
+            </form>
+          </section>
+        </div>
+
+        <footer class="dark-footer" aria-label="Site footer">
+          <div class="footer-inner">
+            <div class="footer-grid">
+              <div class="footer-col">
+                <h3>CropSafe AI</h3>
+                <p>
+                  A Gemini-powered rural weather, crop-hazard, and pesticide-safety bridge turning
+                  messy field inputs into verified, life-saving actions.
+                </p>
+                <p>Built for Societal Benefit · PromptWars x Hoollow 1.0</p>
+              </div>
+              <div class="footer-col">
+                <h3>Platform</h3>
+                <ul class="footer-links">
+                  <li><a href="/">Field Overview</a></li>
+                  <li><a href="/app">Triage Workspace</a></li>
+                  <li><a href="/app?view=assistant">AI Agronomy Assistant</a></li>
+                  <li><a href="/app?demo=rain-spray-block">Live Demo Scenarios</a></li>
+                </ul>
+              </div>
+              <div class="footer-col">
+                <h3>Verified Helplines (India)</h3>
+                <ul class="footer-links">
+                  <li><a href="tel:18001801551">Kisan Call Center: 1800-180-1551</a></li>
+                  <li><a href="tel:14447">PMFBY Crop Insurance: 14447</a></li>
+                  <li><a href="tel:1800116117">AIIMS Poison Control: 1800-116-117</a></li>
+                  <li><a href="tel:108">Ambulance: 108 · Emergency: 112</a></li>
+                </ul>
+              </div>
+              <div class="footer-col">
+                <h3>Trust &amp; Safety</h3>
+                <p>
+                  Every advisory is checked against live Open-Meteo weather, verbatim quote
+                  grounding, and deterministic chemical hazard rules.
+                </p>
+                <p>Decision-support only; call 1800-116-117 or 108 in acute poisoning.</p>
+              </div>
+            </div>
+            <div class="footer-bottom">
+              <span>&copy; 2026 CropSafe AI · Open-Source MIT License</span>
+              <span>English · हिन्दी · বাংলা · WCAG 2.2 AA Accessible</span>
+            </div>
+          </div>
+        </footer>
+      </main>
+    </div>
+
+    <script type="module" src="/js/app.js"></script>
+  </body>
+</html>

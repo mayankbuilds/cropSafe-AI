@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CropSafe AI — Live Farm Weather, Crop Diagnosis &amp; Chemical Safety</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    />
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Primary navigation">
+        <div class="sidebar-top">
+          <a class="brand" href="/">
+            <span class="brand-mark" aria-hidden="true">CS</span>
+            <span>CropSafe AI</span>
+          </a>
+          <nav class="sidebar-nav">
+            <a class="nav-item active" href="/">
+              <span class="nav-label">
+                <svg
+                  class="nav-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                </svg>
+                <span>Overview</span>
+              </span>
+              <span class="count-pill count-pill-green">Live</span>
+            </a>
+            <a class="nav-item" href="/app">
+              <span class="nav-label">
+                <svg
+                  class="nav-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+                <span>Triage Workspace</span>
+              </span>
+            </a>
+            <a class="nav-item" href="/app?view=assistant">
+              <span class="nav-label">
+                <svg
+                  class="nav-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+                <span>AI Assistant</span>
+              </span>
+              <span class="count-pill count-pill-green">Chat</span>
+            </a>
+            <a class="nav-item" href="/app?demo=rain-spray-block">
+              <span class="nav-label">
+                <svg
+                  class="nav-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
+                  />
+                </svg>
+                <span>Demo: Toxic Spray</span>
+              </span>
+              <span class="count-pill count-pill-peach">1</span>
+            </a>
+            <a class="nav-item" href="/app?demo=chemical-exposure">
+              <span class="nav-label">
+                <svg
+                  class="nav-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+                </svg>
+                <span>Demo: Exposure</span>
+              </span>
+              <span class="count-pill count-pill-peach">2</span>
+            </a>
+            <a class="nav-item" href="/app?demo=hail-crop-loss">
+              <span class="nav-label">
+                <svg
+                  class="nav-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                </svg>
+                <span>Demo: Hailstorm</span>
+              </span>
+              <span class="count-pill count-pill-green">3</span>
+            </a>
+          </nav>
+        </div>
+        <div class="sidebar-footer">
+          <strong>Gemini 3.5 Flash Lite</strong>
+          <span>Open-Meteo Live · WCAG 2.2 AA</span>
+        </div>
+      </aside>
+
+      <main id="main-content" class="main-area">
+        <div class="page-content">
+          <header class="topbar">
+            <h1 class="page-title">CropSafe AI Field Hub</h1>
+            <div class="nav-controls">
+              <a class="btn" href="/app">Open Full Workspace</a>
+              <a class="btn btn-primary" href="/app?demo=rain-spray-block">Run Live Demo</a>
+            </div>
+          </header>
+
+          <div class="workspace-grid">
+            <section class="bento-card" aria-labelledby="hero-heading">
+              <span class="count-pill count-pill-green"
+                >Gemini 3.5 Multimodal · Open-Meteo Live</span
+              >
+              <h2 id="hero-heading">Snap a leaf or bottle. Get a safe, weather-checked plan.</h2>
+              <p>
+                Upload a photo of a diseased crop leaf, a chemical label, or describe symptoms in
+                English, हिन्दी, or বাংলা. CropSafe AI diagnoses the issue, checks live rain &amp;
+                wind windows, and blocks toxic mistakes before they happen.
+              </p>
+
+              <form id="quickTriageForm" class="bento-mt">
+                <div class="field">
+                  <label for="homeDistrict">Select Your District</label>
+                  <select id="homeDistrict" name="districtId"></select>
+                </div>
+                <div class="field">
+                  <label for="quickMessage">What are you seeing on your crop or chemical?</label>
+                  <textarea
+                    id="quickMessage"
+                    rows="3"
+                    placeholder="e.g., White powdery spots on brinjal leaves, can I spray today?"
+                  ></textarea>
+                </div>
+                <div class="demo-row">
+                  <button type="submit" class="btn btn-primary">Diagnose &amp; Check Safety</button>
+                  <a class="btn" href="/app">Upload Photo / Voice</a>
+                </div>
+              </form>
+            </section>
+
+            <section class="bento-card" aria-labelledby="spray-heading">
+              <div class="topbar topbar-tight">
+                <h2 id="spray-heading" class="m-0">Live Spray-Window Check</h2>
+                <span id="homeSprayBadge" class="badge badge-ok">Checking...</span>
+              </div>
+              <div id="homeWeatherMeta" class="weather-banner" aria-live="polite">
+                Loading live district weather...
+              </div>
+              <p class="kpi-label">Next 9 Hours (Rain, Wind &amp; Drift Safety)</p>
+              <div id="homeSprayWindows" class="spray-windows" aria-live="polite"></div>
+
+              <div class="demo-row bento-mt">
+                <a class="btn" href="/app?demo=rain-spray-block">Test Toxic Spray Block</a>
+                <a class="btn" href="/app?demo=chemical-exposure">Test Exposure First-Aid</a>
+                <a class="btn" href="/app?demo=hail-crop-loss">Test Hailstorm Claim</a>
+              </div>
+            </section>
+          </div>
+
+          <section class="kpi-grid bento-mt" aria-label="What CropSafe AI solves">
+            <article class="bento-card">
+              <h3>1. Crop Disease &amp; Pest Diagnosis</h3>
+              <p>
+                Identifies leaf spots, blight, mildew, and pests from photos or regional
+                descriptions with safe cultural, biological, and approved treatment steps.
+              </p>
+            </article>
+            <article class="bento-card">
+              <h3>2. Hourly Spray-Safety Guard</h3>
+              <p>
+                Automatically blocks chemical spraying during high rain probability (&ge; 60%),
+                strong wind drift (&ge; 20 km/h), or extreme heatwaves (&ge; 40&deg;C).
+              </p>
+            </article>
+            <article class="bento-card">
+              <h3>3. Poisoning &amp; PPE Protection</h3>
+              <p>
+                Flags Class-I restricted toxins and unsafe tank mixes with a server-enforced safety
+                gate, decontamination steps, and verified emergency contacts.
+              </p>
+            </article>
+          </section>
+        </div>
+
+        <footer class="dark-footer" aria-label="Site footer">
+          <div class="footer-inner">
+            <div class="footer-grid">
+              <div class="footer-col">
+                <h3>CropSafe AI</h3>
+                <p>
+                  A Gemini-powered rural weather, crop-hazard, and pesticide-safety bridge turning
+                  messy field inputs into verified, life-saving actions.
+                </p>
+                <p>Built for Societal Benefit · PromptWars x Hoollow 1.0</p>
+              </div>
+              <div class="footer-col">
+                <h3>Platform</h3>
+                <ul class="footer-links">
+                  <li><a href="/">Field Overview</a></li>
+                  <li><a href="/app">Triage Workspace</a></li>
+                  <li><a href="/app?view=assistant">AI Agronomy Assistant</a></li>
+                  <li><a href="/app?demo=rain-spray-block">Live Demo Scenarios</a></li>
+                </ul>
+              </div>
+              <div class="footer-col">
+                <h3>Verified Helplines (India)</h3>
+                <ul class="footer-links">
+                  <li><a href="tel:18001801551">Kisan Call Center: 1800-180-1551</a></li>
+                  <li><a href="tel:14447">PMFBY Crop Insurance: 14447</a></li>
+                  <li><a href="tel:1800116117">AIIMS Poison Control: 1800-116-117</a></li>
+                  <li><a href="tel:108">Ambulance: 108 · Emergency: 112</a></li>
+                </ul>
+              </div>
+              <div class="footer-col">
+                <h3>Trust &amp; Safety</h3>
+                <p>
+                  Every advisory is checked against live Open-Meteo weather, verbatim quote
+                  grounding, and deterministic chemical hazard rules.
+                </p>
+                <p>Decision-support only; call 1800-116-117 or 108 in acute poisoning.</p>
+              </div>
+            </div>
+            <div class="footer-bottom">
+              <span>&copy; 2026 CropSafe AI · Open-Source MIT License</span>
+              <span>English · हिन्दी · বাংলা · WCAG 2.2 AA Accessible</span>
+            </div>
+          </div>
+        </footer>
+      </main>
+    </div>
+
+    <script type="module" src="/js/home.js"></script>
+  </body>
+</html>

@@ -1,0 +1,52 @@
+openapi: 3.1.0
+info:
+  title: CropSafe AI API
+  version: 1.0.0
+  description: Rural Weather, Crop-Hazard & Pesticide-Safety Bridge API
+paths:
+  /api/health:
+    get:
+      summary: Service health check
+      responses:
+        '200':
+          description: Service status
+  /api/districts:
+    get:
+      summary: List supported Indian agricultural districts
+      responses:
+        '200':
+          description: Array of districts
+  /api/weather/{districtId}:
+    get:
+      summary: Fetch live Open-Meteo weather snapshot for a district
+      parameters:
+        - name: districtId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Weather snapshot
+  /api/analyze:
+    post:
+      summary: Analyze messy farmer input + live weather into a Verified Action Card
+      responses:
+        '200':
+          description: Verified Action Card
+        '400':
+          description: Validation, prompt-injection, or magic-byte attachment error
+  /api/acknowledge:
+    post:
+      summary: Record explicit user acknowledgment of critical safety hazards
+      responses:
+        '200':
+          description: Acknowledgment recorded
+  /api/dispatch:
+    post:
+      summary: Server-enforced 422 risk gate for critical action confirmation
+      responses:
+        '200':
+          description: Action dispatched
+        '422':
+          description: Risk acknowledgment required
