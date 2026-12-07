@@ -167,7 +167,7 @@ async function runDemo(demoId) {
   messageInput.value = demo.message;
   setLanguage(demo.language);
   await refreshWeather(demo.districtId);
-  await submitAnalysis();
+  formStatus.textContent = 'Demo loaded. Click "Verify & Generate Action Card" to analyze.';
 }
 
 const UI_LABELS = {

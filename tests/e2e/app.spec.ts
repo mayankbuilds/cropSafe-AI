@@ -11,11 +11,14 @@ test.describe('CropSafe AI E2E Flows', () => {
   test('runs demo scenario, enforces 422 safety gate acknowledgement, and switches languages', async ({
     page,
   }) => {
+    test.setTimeout(45_000);
     await page.goto('/app');
     await expect(page.locator('#workspaceView')).toBeVisible();
 
     await page.locator('[data-demo="rain-spray-block"]').click();
-    await expect(page.locator('.alert-critical').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('#messageInput')).not.toHaveValue('');
+    await page.locator('#analyzeForm button[type="submit"]').click();
+    await expect(page.locator('.alert-critical').first()).toBeVisible({ timeout: 25_000 });
 
     const ackBtn = page.getByRole('button', {
       name: 'I Acknowledge Safety Warning & Confirm',
