@@ -47,3 +47,6 @@ export function createApp(options?: { rateLimitMax?: number }): Express {
   app.use(errorHandler);
   return app;
 }
+
+const app = createApp();
+export default app;
