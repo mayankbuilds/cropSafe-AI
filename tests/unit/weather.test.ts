@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fetchDistrictWeather, findDistrict } from '../../src/services/weather.js';
+import { DISTRICTS, fetchDistrictWeather, findDistrict } from '../../src/services/weather.js';
 
 describe('weather service', () => {
   it('parses Open-Meteo live response and classifies hourly spray windows', async () => {
@@ -38,4 +38,16 @@ describe('weather service', () => {
   it('defaults to first district when unknown id given', () => {
     expect(findDistrict('unknown-city').id).toBe('nadia');
   });
+
+  it.each(DISTRICTS.map((d) => d.id))(
+    'resolves district metadata and fallback for "%s"',
+    async (id) => {
+      const d = findDistrict(id);
+      expect(d.id).toBe(id);
+      const mockFetch = vi.fn().mockRejectedValue(new Error('offline')) as unknown as typeof fetch;
+      const snap = await fetchDistrictWeather(id, mockFetch);
+      expect(snap.districtId).toBe(id);
+      expect(snap.hourlyWindows).toHaveLength(4);
+    },
+  );
 });

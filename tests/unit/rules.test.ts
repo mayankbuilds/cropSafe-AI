@@ -90,4 +90,57 @@ describe('deterministic hazard rules', () => {
     expect(detectPromptInjection('<script>alert(1)</script>')).toBe(true);
     expect(detectPromptInjection('Brown leaf spots on paddy after light rain')).toBe(false);
   });
+
+  it.each([
+    'monocrotophos',
+    'paraquat',
+    'phorate',
+    'endosulfan',
+    'methyl parathion',
+    'carbofuran',
+    'aluminium phosphide',
+    'celphos',
+  ])('flags high-toxicity chemical keyword "%s"', (chem) => {
+    const res = evaluateDeterministicHazards({
+      message: `Farmer asked about ${chem} use`,
+      weather: baseWeather,
+    });
+    expect(res.requiresRiskAck).toBe(true);
+    expect(res.hazards.some((h) => h.code === 'HIGH_TOXICITY_CHEMICAL')).toBe(true);
+  });
+
+  it.each([
+    'inhaled',
+    'swallowed',
+    'drank',
+    'vomiting',
+    'dizzy',
+    'chakkar',
+    'behosh',
+    'unconscious',
+    'skin burn',
+    'eyes burning',
+    'poison',
+    'zeher',
+  ])('escalates exposure keyword "%s" to Poison Control & Ambulance', (symptom) => {
+    const res = evaluateDeterministicHazards({
+      message: `Worker has ${symptom} after spraying`,
+      weather: baseWeather,
+    });
+    expect(res.requiresRiskAck).toBe(true);
+    expect(res.extraContacts).toContain('NPIC');
+    expect(res.extraContacts).toContain('AMBULANCE');
+  });
+
+  it.each(['hail', 'ola', 'flood', 'baadh', 'waterlog', 'fasal barbad', 'crop loss', 'bima'])(
+    'triggers PMFBY 72-hour insurance reminder on "%s"',
+    (lossKw) => {
+      const res = evaluateDeterministicHazards({
+        message: `Severe ${lossKw} reported in village`,
+        weather: baseWeather,
+      });
+      expect(res.hazards.some((h) => h.code === 'PMFBY_72H_WINDOW')).toBe(true);
+      expect(res.extraContacts).toContain('PMFBY');
+    },
+  );
 });

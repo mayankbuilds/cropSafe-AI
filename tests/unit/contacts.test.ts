@@ -19,4 +19,16 @@ describe('contacts directory', () => {
     expect(cleaned).not.toContain('9876543210');
     expect(cleaned).toContain('[unverified number removed');
   });
+
+  it.each([
+    ['KCC', '1800-180-1551'],
+    ['PMFBY', '14447'],
+    ['NPIC', '1800-116-117'],
+    ['AMBULANCE', '108'],
+    ['ERSS', '112'],
+  ] as const)('verifies official Indian helpline %s (%s)', (key, number) => {
+    const [contact] = resolveVerifiedContacts([key]);
+    expect(contact?.number).toBe(number);
+    expect(contact?.telUri).toBe(`tel:${number.replace(/-/g, '')}`);
+  });
 });
