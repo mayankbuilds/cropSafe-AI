@@ -4,11 +4,16 @@ import * as rateLimitNs from 'express-rate-limit';
 import * as helmetNs from 'helmet';
 
 function resolveDefault<T>(mod: unknown): T {
-  if (typeof mod === 'function') return mod as T;
-  if (mod && typeof mod === 'object' && 'default' in mod) {
-    return (mod as { default: T }).default;
+  let cur: unknown = mod;
+  for (let i = 0; i < 3; i += 1) {
+    if (typeof cur === 'function') return cur as T;
+    if (cur && typeof cur === 'object' && 'default' in cur) {
+      cur = (cur as { default: unknown }).default;
+    } else {
+      break;
+    }
   }
-  return mod as T;
+  return cur as T;
 }
 
 type HelmetFn = (options?: {

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import compression from 'compression';
@@ -10,7 +11,15 @@ import {
 } from './middleware/security.js';
 import { createApiRouter } from './routes/api.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+function resolvePublicDir(): string {
+  const cwdPublic = path.resolve(process.cwd(), 'public');
+  if (fs.existsSync(cwdPublic)) return cwdPublic;
+  const metaUrl = typeof import.meta !== 'undefined' ? import.meta.url : undefined;
+  if (typeof metaUrl === 'string' && metaUrl.length > 0) {
+    return path.resolve(path.dirname(fileURLToPath(metaUrl)), '..', 'public');
+  }
+  return cwdPublic;
+}
 
 export function createApp(options?: { rateLimitMax?: number }): Express {
   const app = express();
@@ -24,7 +33,7 @@ export function createApp(options?: { rateLimitMax?: number }): Express {
   const rateMax = options?.rateLimitMax ?? Number(process.env.RATE_LIMIT_MAX || 30);
   app.use('/api', createApiRateLimiter(rateMax), createApiRouter());
 
-  const publicDir = path.resolve(__dirname, '..', 'public');
+  const publicDir = resolvePublicDir();
   app.use(express.static(publicDir, { extensions: ['html'] }));
 
   app.get('/app', (_req, res) => {
