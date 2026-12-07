@@ -106,11 +106,53 @@ async function runDemo(demoId) {
   await submitAnalysis();
 }
 
+const UI_LABELS = {
+  en: {
+    pageTitle: 'Triage Workspace',
+    intakeHeading: '1. Messy Farmer Intake',
+    cardHeading: '2. Verified Action Card',
+    assistantHeading: 'CropSafe AI Agronomy & Safety Assistant',
+    submitBtn: 'Verify & Generate Action Card',
+    voiceBtn: 'Record Voice Note',
+  },
+  hi: {
+    pageTitle: 'ट्राइएज कार्यक्षेत्र',
+    intakeHeading: '1. किसान इनपुट (फोटो / आवाज़ / संदेश)',
+    cardHeading: '2. सत्यापित एक्शन कार्ड',
+    assistantHeading: 'क्रॉपसेफ एआई कृषि और सुरक्षा सहायक',
+    submitBtn: 'सत्यापित करें और एक्शन कार्ड बनाएं',
+    voiceBtn: 'आवाज़ रिकॉर्ड करें',
+  },
+  bn: {
+    pageTitle: 'ট্রায়াজ ওয়ার্কস্পেস',
+    intakeHeading: '১. কৃষকের ইনপুট (ছবি / ভয়েস / বার্তা)',
+    cardHeading: '২. যাচাইকৃত অ্যাকশন কার্ড',
+    assistantHeading: 'ক্রপসেফ এআই কৃষি ও সুরক্ষা সহায়ক',
+    submitBtn: 'যাচাই করুন ও অ্যাকশন কার্ড তৈরি করুন',
+    voiceBtn: 'ভয়েস নোট রেকর্ড করুন',
+  },
+};
+
 function setLanguage(lang) {
   state.language = lang;
+  document.documentElement.lang = lang;
   document.querySelectorAll('[data-lang]').forEach((btn) => {
     btn.classList.toggle('btn-active', btn.getAttribute('data-lang') === lang);
   });
+  const t = UI_LABELS[lang] || UI_LABELS.en;
+  const pageTitle = document.querySelector('.page-title');
+  const intakeHeading = document.getElementById('intake-heading');
+  const cardHeading = document.getElementById('card-heading');
+  const assistantHeading = document.getElementById('assistant-heading');
+  const submitBtn = analyzeForm?.querySelector('button[type="submit"]');
+  if (pageTitle) pageTitle.textContent = t.pageTitle;
+  if (intakeHeading) intakeHeading.textContent = t.intakeHeading;
+  if (cardHeading) cardHeading.textContent = t.cardHeading;
+  if (assistantHeading) assistantHeading.textContent = t.assistantHeading;
+  if (submitBtn) submitBtn.textContent = t.submitBtn;
+  if (voiceBtn && (!state.mediaRecorder || state.mediaRecorder.state !== 'recording')) {
+    voiceBtn.textContent = t.voiceBtn;
+  }
   if (state.currentCard) renderCard(state.currentCard);
 }
 

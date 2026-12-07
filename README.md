@@ -1,6 +1,7 @@
 # CropSafe AI — Rural Weather, Crop-Hazard & Pesticide-Safety Bridge
 
 **Built for `[Sample] Societal Benefit` — PromptWars x Hoollow 1.0**
+**Live Deployment:** `https://cropsafe-ai-taupe.vercel.app`
 
 > **"Messy farm reality in. Verified, life-saving action out."**
 
@@ -40,8 +41,8 @@ flowchart LR
 - **Code Quality:** Strict TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`), modular separation (`src/domain/`, `src/services/`, `src/routes/`, `src/middleware/`), Zod `.strict()` schemas, ESLint + Prettier.
 - **Security:** `helmet` strict CSP (`frame-ancestors 'none'`), per-IP rate limiting, magic-byte upload verification (`src/domain/fileSniff.ts`), prompt-injection filtering, unverified phone redaction, server-enforced `422` Risk Gate, and [SECURITY.md](SECURITY.md) / [security/](security/).
 - **Efficiency & Resilience:** SHA-256 LRU TTL cache (`X-Cache: HIT`), **100% deterministic offline fallback** (works with zero `GEMINI_API_KEY` and zero external DB), and multi-stage `Dockerfile` for Google Cloud Run.
-- **Testing:** Automated Vitest unit, Supertest API integration, and `jsdom` + `axe-core` accessibility tests with `94%+` coverage and GitHub Actions CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
-- **Accessibility:** Tri-lingual UI & audio (**English**, **हिन्दी**, **বাংলা**), Web Speech API Read-Aloud, `A`/`+A` font toggle, semantic HTML landmarks, and `0` `axe-core` WCAG 2.2 AA violations.
+- **Testing:** Automated Vitest unit, Supertest API integration, and `jsdom` + `axe-core` accessibility tests (`37` tests, `96%+` line coverage) with GitHub Actions CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+- **Accessibility:** Full tri-lingual UI & audio (**English**, **हिन्दी**, **বাংলা**), dedicated AI Agronomy Assistant tab, Web Speech API Read-Aloud, `A`/`+A` font toggle, semantic HTML landmarks, and `0` `axe-core` WCAG 2.2 AA violations.
 
 ---
 
@@ -65,7 +66,10 @@ npm run verify         # Runs format:check, lint, typecheck, test:coverage, and 
 npm start              # Starts server on http://localhost:8080
 ```
 
-## 5. Google Cloud Run Deployment
+## 5. Deployment (Vercel Serverless & Google Cloud Run)
+
+- **Vercel (Live):** Configured via [vercel.json](vercel.json) and [api/index.ts](api/index.ts) for Node.js serverless execution with static assets served from `public/`.
+- **Google Cloud Run:** Containerized via [Dockerfile](Dockerfile) (`PORT=8080`):
 
 ```bash
 gcloud run deploy cropsafe-ai \
