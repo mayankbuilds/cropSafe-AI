@@ -43,5 +43,9 @@ describe('validateAttachmentMagicBytes', () => {
 
     const big = Buffer.alloc(MAX_FILE_BYTES + 1, 0xff);
     expect(validateAttachmentMagicBytes(big.toString('base64'), 'image/jpeg').ok).toBe(false);
+    expect(validateAttachmentMagicBytes('', 'image/png').ok).toBe(false);
+
+    const mp3Sync = Buffer.from([0xff, 0xe0, 0x00, 0x00]);
+    expect(validateAttachmentMagicBytes(mp3Sync.toString('base64'), 'audio/mpeg').ok).toBe(true);
   });
 });

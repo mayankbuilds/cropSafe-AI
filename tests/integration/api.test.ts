@@ -2,6 +2,23 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 
+interface ApiErrorBody {
+  error?: string;
+}
+
+interface ActionCardBody {
+  actionCard: {
+    id: string;
+    auditHash: string;
+    requiresRiskAck: boolean;
+    contacts: { number: string }[];
+  };
+}
+
+function parseJsonBody(res: { text: string }): unknown {
+  return JSON.parse(res.text);
+}
+
 describe('CropSafe AI API integration', () => {
   const app = createApp({ rateLimitMax: 100 });
 
@@ -27,15 +44,19 @@ describe('CropSafe AI API integration', () => {
 
     const dRes = await request(app).get('/api/districts');
     expect(dRes.status).toBe(200);
-    expect(dRes.body.districts.length).toBeGreaterThanOrEqual(6);
+    expect(
+      (parseJsonBody(dRes) as { districts: unknown[] }).districts.length,
+    ).toBeGreaterThanOrEqual(6);
 
     const demoRes = await request(app).get('/api/demos');
     expect(demoRes.status).toBe(200);
-    expect(demoRes.body.demos).toHaveLength(3);
+    expect((parseJsonBody(demoRes) as { demos: unknown[] }).demos).toHaveLength(3);
 
     const wRes = await request(app).get('/api/weather/nadia');
     expect(wRes.status).toBe(200);
-    expect(wRes.body.weather.districtName).toBe('Nadia');
+    expect(
+      (parseJsonBody(wRes) as { weather: { districtName: string } }).weather.districtName,
+    ).toBe('Nadia');
   });
 
   it('validates analyze, acknowledge, and dispatch error paths', async () => {
@@ -66,7 +87,7 @@ describe('CropSafe AI API integration', () => {
       language: 'en',
     });
     expect(inj.status).toBe(400);
-    expect(inj.body.error).toBe('prompt_injection_detected');
+    expect((parseJsonBody(inj) as ApiErrorBody).error).toBe('prompt_injection_detected');
 
     const fakeJpg = Buffer.from('NOT_A_JPEG_FILE', 'utf8').toString('base64');
     const att = await request(app)
@@ -78,7 +99,7 @@ describe('CropSafe AI API integration', () => {
         attachments: [{ name: 'leaf.jpg', mimeType: 'image/jpeg', base64Data: fakeJpg }],
       });
     expect(att.status).toBe(400);
-    expect(att.body.error).toBe('invalid_attachment');
+    expect((parseJsonBody(att) as ApiErrorBody).error).toBe('invalid_attachment');
   });
 
   it('caches repeated analyze requests and enforces 422 risk gate on dispatch', async () => {
@@ -91,31 +112,42 @@ describe('CropSafe AI API integration', () => {
     const first = await request(app).post('/api/analyze').send(payload);
     expect(first.status).toBe(200);
     expect(first.headers['x-cache']).toBe('MISS');
-    const card = first.body.actionCard;
+    const card = (parseJsonBody(first) as ActionCardBody).actionCard;
     expect(card.requiresRiskAck).toBe(true);
-    expect(card.contacts.some((c: { number: string }) => c.number === '1800-116-117')).toBe(true);
+    expect(card.contacts.some((c) => c.number === '1800-116-117')).toBe(true);
 
-    const second = await request(app).post('/api/analyze').send(payload);
+    const second = await request(app)
+      .post('/api/analyze')
+      .send({ ...payload, acknowledgeRisk: true });
     expect(second.status).toBe(200);
     expect(second.headers['x-cache']).toBe('HIT');
+    expect(
+      (parseJsonBody(second) as { actionCard: { riskAcknowledged: boolean } }).actionCard
+        .riskAcknowledged,
+    ).toBe(true);
+
+    const mismatchAck = await request(app)
+      .post('/api/acknowledge')
+      .send({ actionCardId: card.id, auditHash: 'b'.repeat(64) });
+    expect(mismatchAck.status).toBe(404);
 
     const blocked = await request(app)
       .post('/api/dispatch')
       .send({ actionCardId: card.id, acknowledgeRisk: false });
     expect(blocked.status).toBe(422);
-    expect(blocked.body.error).toBe('risk_acknowledgement_required');
+    expect((parseJsonBody(blocked) as ApiErrorBody).error).toBe('risk_acknowledgement_required');
 
     const ack = await request(app)
       .post('/api/acknowledge')
       .send({ actionCardId: card.id, auditHash: card.auditHash });
     expect(ack.status).toBe(200);
-    expect(ack.body.acknowledged).toBe(true);
+    expect((parseJsonBody(ack) as { acknowledged: boolean }).acknowledged).toBe(true);
 
     const allowed = await request(app)
       .post('/api/dispatch')
       .send({ actionCardId: card.id, acknowledgeRisk: true });
     expect(allowed.status).toBe(200);
-    expect(allowed.body.dispatched).toBe(true);
+    expect((parseJsonBody(allowed) as { dispatched: boolean }).dispatched).toBe(true);
   }, 10_000);
 
   it('answers follow-up chat questions and blocks prompt injection in chat', async () => {
@@ -133,8 +165,9 @@ describe('CropSafe AI API integration', () => {
       contextSummary: 'Powdery mildew on brinjal',
     });
     expect(ok.status).toBe(200);
-    expect(typeof ok.body.reply).toBe('string');
-    expect(ok.body.reply.length).toBeGreaterThan(10);
+    const okBody = parseJsonBody(ok) as { reply: string };
+    expect(typeof okBody.reply).toBe('string');
+    expect(okBody.reply.length).toBeGreaterThan(10);
   });
 
   it('supports stateless acknowledge and dispatch on cold serverless instances', async () => {
@@ -146,7 +179,7 @@ describe('CropSafe AI API integration', () => {
       .post('/api/acknowledge')
       .send({ actionCardId: fakeCardId, auditHash: validHash });
     expect(ack.status).toBe(200);
-    expect(ack.body.acknowledged).toBe(true);
+    expect((parseJsonBody(ack) as { acknowledged: boolean }).acknowledged).toBe(true);
 
     const blocked = await request(coldApp).post('/api/dispatch').send({
       actionCardId: fakeCardId,
@@ -163,8 +196,9 @@ describe('CropSafe AI API integration', () => {
       requiresRiskAck: true,
     });
     expect(allowed.status).toBe(200);
-    expect(allowed.body.dispatched).toBe(true);
-    expect(allowed.body.auditHash).toBe(validHash);
+    const allowedBody = parseJsonBody(allowed) as { dispatched: boolean; auditHash: string };
+    expect(allowedBody.dispatched).toBe(true);
+    expect(allowedBody.auditHash).toBe(validHash);
   });
 
   it('supports /api/chat in English, Hindi, and Bengali and rejects invalid payloads', async () => {
@@ -175,21 +209,22 @@ describe('CropSafe AI API integration', () => {
         language: lang,
       });
       expect(res.status).toBe(200);
-      expect(typeof res.body.reply).toBe('string');
-      expect(res.body.reply.length).toBeGreaterThan(10);
+      const chatBody = parseJsonBody(res) as { reply: string };
+      expect(typeof chatBody.reply).toBe('string');
+      expect(chatBody.reply.length).toBeGreaterThan(10);
     }
 
     const tooShort = await request(app)
       .post('/api/chat')
       .send({ districtId: 'nadia', question: 'hi', language: 'en' });
     expect(tooShort.status).toBe(400);
-    expect(tooShort.body.error).toBe('validation_error');
+    expect((parseJsonBody(tooShort) as ApiErrorBody).error).toBe('validation_error');
 
     const extraField = await request(app)
       .post('/api/chat')
       .send({ districtId: 'nadia', question: 'Safe spray hour?', unexpected: true });
     expect(extraField.status).toBe(400);
-    expect(extraField.body.error).toBe('validation_error');
+    expect((parseJsonBody(extraField) as ApiErrorBody).error).toBe('validation_error');
   }, 15_000);
 
   it('rejects short /api/analyze messages and serves all 3 demo scenarios', async () => {
@@ -197,11 +232,11 @@ describe('CropSafe AI API integration', () => {
       .post('/api/analyze')
       .send({ districtId: 'nadia', message: 'hi', language: 'en' });
     expect(shortRes.status).toBe(400);
-    expect(shortRes.body.error).toBe('validation_error');
+    expect((parseJsonBody(shortRes) as ApiErrorBody).error).toBe('validation_error');
 
     const demosRes = await request(app).get('/api/demos');
     expect(demosRes.status).toBe(200);
-    expect(demosRes.body.demos.length).toBe(3);
+    expect((parseJsonBody(demosRes) as { demos: unknown[] }).demos.length).toBe(3);
   });
 
   it('supports /api/locations/search and /api/weather/coords', async () => {
@@ -210,8 +245,9 @@ describe('CropSafe AI API integration', () => {
 
     const searchRes = await request(app).get('/api/locations/search?q=Nadia');
     expect(searchRes.status).toBe(200);
-    expect(Array.isArray(searchRes.body.locations)).toBe(true);
-    expect(searchRes.body.locations.length).toBeGreaterThan(0);
+    const searchBody = parseJsonBody(searchRes) as { locations: unknown[] };
+    expect(Array.isArray(searchBody.locations)).toBe(true);
+    expect(searchBody.locations.length).toBeGreaterThan(0);
 
     const badCoords = await request(app).get('/api/weather/coords?lat=999&lon=88');
     expect(badCoords.status).toBe(400);
@@ -220,7 +256,26 @@ describe('CropSafe AI API integration', () => {
       '/api/weather/coords?lat=26.72&lon=88.39&name=Siliguri&state=West%20Bengal',
     );
     expect(coordsRes.status).toBe(200);
-    expect(coordsRes.body.weather.districtName).toBe('Siliguri');
+    expect(
+      (parseJsonBody(coordsRes) as { weather: { districtName: string } }).weather.districtName,
+    ).toBe('Siliguri');
+
+    const customLoc = { name: 'Siliguri', state: 'West Bengal', latitude: 26.72, longitude: 88.39 };
+    const customAnalyze = await request(app).post('/api/analyze').send({
+      districtId: 'custom',
+      message: 'Should I spray fungicide on tea leaves today?',
+      language: 'en',
+      locationOverride: customLoc,
+    });
+    expect(customAnalyze.status).toBe(200);
+
+    const customChat = await request(app).post('/api/chat').send({
+      districtId: 'custom',
+      question: 'What PPE gear should I wear?',
+      language: 'en',
+      locationOverride: customLoc,
+    });
+    expect(customChat.status).toBe(200);
   }, 15_000);
 
   it('enforces rate limiting on /api/*', async () => {
@@ -229,6 +284,6 @@ describe('CropSafe AI API integration', () => {
     await request(tightApp).get('/api/health');
     const third = await request(tightApp).get('/api/health');
     expect(third.status).toBe(429);
-    expect(third.body.error).toBe('rate_limit_exceeded');
+    expect((parseJsonBody(third) as ApiErrorBody).error).toBe('rate_limit_exceeded');
   });
 });

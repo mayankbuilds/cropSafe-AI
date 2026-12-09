@@ -1,3 +1,4 @@
+import { WEATHER_THRESHOLDS } from './constants.js';
 import type { ContactKey } from './contacts.js';
 import type { WeatherSnapshot } from './schema.js';
 
@@ -90,7 +91,7 @@ function addSprayWeatherHazards(
   hazards: HazardFlag[],
   extraContacts: Set<ContactKey>,
 ): void {
-  if (isSpraying && weather.rainProbabilityPct >= 60) {
+  if (isSpraying && weather.rainProbabilityPct >= WEATHER_THRESHOLDS.RAIN_AVOID_PCT) {
     hazards.push({
       code: 'SPRAY_BEFORE_RAIN',
       severity: 'critical',
@@ -99,7 +100,7 @@ function addSprayWeatherHazards(
       blocksAction: true,
     });
   }
-  if (isSpraying && weather.windSpeedKmh >= 20) {
+  if (isSpraying && weather.windSpeedKmh >= WEATHER_THRESHOLDS.WIND_AVOID_KMH) {
     hazards.push({
       code: 'HIGH_WIND_DRIFT',
       severity: 'warning',
@@ -109,7 +110,7 @@ function addSprayWeatherHazards(
       blocksAction: true,
     });
   }
-  if (weather.temperatureC >= 40) {
+  if (weather.temperatureC >= WEATHER_THRESHOLDS.HEATWAVE_AVOID_C) {
     hazards.push({
       code: 'HEATWAVE_FIELD_RISK',
       severity: 'critical',
@@ -132,6 +133,47 @@ function addSprayWeatherHazards(
   }
 }
 
+function addInputKeywordHazards(
+  combined: string,
+  hazards: HazardFlag[],
+  extraContacts: Set<ContactKey>,
+): void {
+  if (EXPOSURE_KEYWORDS.some((kw) => combined.includes(kw))) {
+    hazards.push({
+      code: 'CHEMICAL_EXPOSURE_EMERGENCY',
+      severity: 'critical',
+      title: 'Possible Chemical Poisoning / Acute Exposure',
+      detail:
+        'Symptoms or exposure keywords detected. Stop work immediately, move to fresh air, wash skin/eyes with clean water, and call Poison Control (1800-116-117) or Ambulance (108).',
+      blocksAction: true,
+    });
+    extraContacts.add('NPIC');
+    extraContacts.add('AMBULANCE');
+    extraContacts.add('ERSS');
+  }
+  if (HIGH_TOXICITY_KEYWORDS.some((kw) => combined.includes(kw))) {
+    hazards.push({
+      code: 'HIGH_TOXICITY_CHEMICAL',
+      severity: 'critical',
+      title: 'Restricted / Class-I High-Toxicity Chemical Detected',
+      detail:
+        'This chemical poses severe poisoning risk and may be restricted for certain crops. Verify label approval with Kisan Call Center (1800-180-1551) and wear full PPE (gloves, mask, goggles).',
+      blocksAction: true,
+    });
+    extraContacts.add('NPIC');
+  }
+  if (MIXING_KEYWORDS.some((kw) => combined.includes(kw))) {
+    hazards.push({
+      code: 'UNSAFE_TANK_MIX',
+      severity: 'critical',
+      title: 'Unsafe Chemical Mixing / Over-Dosing Risk',
+      detail:
+        'Never mix multiple pesticides or double dosages without verified agronomy guidance—incompatible mixes can release toxic fumes or burn the crop.',
+      blocksAction: true,
+    });
+  }
+}
+
 export function evaluateDeterministicHazards(params: {
   message: string;
   weather: WeatherSnapshot;
@@ -149,42 +191,7 @@ export function evaluateDeterministicHazards(params: {
   const isSpraying =
     Boolean(params.sprayIntendedFromAi) || SPRAY_KEYWORDS.some((kw) => combined.includes(kw));
 
-  if (EXPOSURE_KEYWORDS.some((kw) => combined.includes(kw))) {
-    hazards.push({
-      code: 'CHEMICAL_EXPOSURE_EMERGENCY',
-      severity: 'critical',
-      title: 'Possible Chemical Poisoning / Acute Exposure',
-      detail:
-        'Symptoms or exposure keywords detected. Stop work immediately, move to fresh air, wash skin/eyes with clean water, and call Poison Control (1800-116-117) or Ambulance (108).',
-      blocksAction: true,
-    });
-    extraContacts.add('NPIC');
-    extraContacts.add('AMBULANCE');
-    extraContacts.add('ERSS');
-  }
-
-  if (HIGH_TOXICITY_KEYWORDS.some((kw) => combined.includes(kw))) {
-    hazards.push({
-      code: 'HIGH_TOXICITY_CHEMICAL',
-      severity: 'critical',
-      title: 'Restricted / Class-I High-Toxicity Chemical Detected',
-      detail:
-        'This chemical poses severe poisoning risk and may be restricted for certain crops. Verify label approval with Kisan Call Center (1800-180-1551) and wear full PPE (gloves, mask, goggles).',
-      blocksAction: true,
-    });
-    extraContacts.add('NPIC');
-  }
-
-  if (MIXING_KEYWORDS.some((kw) => combined.includes(kw))) {
-    hazards.push({
-      code: 'UNSAFE_TANK_MIX',
-      severity: 'critical',
-      title: 'Unsafe Chemical Mixing / Over-Dosing Risk',
-      detail:
-        'Never mix multiple pesticides or double dosages without verified agronomy guidance—incompatible mixes can release toxic fumes or burn the crop.',
-      blocksAction: true,
-    });
-  }
+  addInputKeywordHazards(combined, hazards, extraContacts);
 
   addSprayWeatherHazards(isSpraying, params.weather, hazards, extraContacts);
 

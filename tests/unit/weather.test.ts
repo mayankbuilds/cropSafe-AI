@@ -11,14 +11,15 @@ describe('weather service', () => {
   it('parses Open-Meteo live response and classifies hourly spray windows', async () => {
     const mockFetch = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({
-        current: { temperature_2m: 38.4, wind_speed_10m: 22.2 },
-        hourly: {
-          temperature_2m: [38, 35, 31, 29, 28, 27, 26, 25, 24, 23],
-          precipitation_probability: [10, 65, 40, 35, 15, 10, 5, 5, 5, 5],
-          wind_speed_10m: [22, 18, 16, 15, 12, 10, 8, 8, 7, 7],
-        },
-      }),
+      json: () =>
+        Promise.resolve({
+          current: { temperature_2m: 38.4, wind_speed_10m: 22.2 },
+          hourly: {
+            temperature_2m: [38, 35, 31, 29, 28, 27, 26, 25, 24, 23],
+            precipitation_probability: [10, 65, 40, 35, 15, 10, 5, 5, 5, 5],
+            wind_speed_10m: [22, 18, 16, 15, 12, 10, 8, 8, 7, 7],
+          },
+        }),
     }) as unknown as typeof fetch;
 
     const snap = await fetchDistrictWeather('nadia', mockFetch);
@@ -60,11 +61,12 @@ describe('weather service', () => {
   it('searches Indian locations via Open-Meteo Geocoding and falls back locally offline', async () => {
     const okFetch = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({
-        results: [
-          { id: 101, name: 'Siliguri', admin1: 'West Bengal', latitude: 26.72, longitude: 88.39 },
-        ],
-      }),
+      json: () =>
+        Promise.resolve({
+          results: [
+            { id: 101, name: 'Siliguri', admin1: 'West Bengal', latitude: 26.72, longitude: 88.39 },
+          ],
+        }),
     }) as unknown as typeof fetch;
     const liveRes = await searchIndianLocations('Siliguri', okFetch);
     expect(liveRes[0]?.name).toBe('Siliguri');
@@ -84,5 +86,56 @@ describe('weather service', () => {
     expect(snap.districtName).toBe('Siliguri');
     expect(snap.state).toBe('West Bengal');
     expect(snap.hourlyWindows).toHaveLength(4);
+  });
+
+  it('handles short geocode queries, non-OK HTTP responses, invalid entries, and heatwave caution', async () => {
+    expect(await searchIndianLocations('a')).toEqual([]);
+
+    const badStatusFetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 503,
+      json: () => Promise.resolve({}),
+    }) as unknown as typeof fetch;
+    const fallback = await searchIndianLocations('Nadia', badStatusFetch);
+    expect(fallback.some((l) => l.name === 'Nadia')).toBe(true);
+
+    const mixedGeoFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          results: [
+            { id: 1, name: 'InvalidCoords' },
+            { name: 'Durgapur', latitude: 23.52, longitude: 87.31 },
+          ],
+        }),
+    }) as unknown as typeof fetch;
+    const cleaned = await searchIndianLocations('Durgapur', mixedGeoFetch);
+    expect(cleaned).toHaveLength(1);
+    expect(cleaned[0]?.id).toBe('geo-23.52-87.31');
+
+    const hotFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          current: { temperature_2m: 41.2, wind_speed_10m: 8 },
+          hourly: {
+            temperature_2m: [41, 39, 38, 36, 27, 26, 25, 24, 23, 22],
+            precipitation_probability: [5, 10, 20, 35, 5, 5, 5, 5, 5, 5],
+            wind_speed_10m: [8, 10, 12, 15, 8, 8, 8, 8, 8, 8],
+          },
+        }),
+    }) as unknown as typeof fetch;
+    const hotSnap = await fetchCoordinatesWeather(
+      { latitude: 23.52, longitude: 87.31, name: 'Durgapur' },
+      hotFetch,
+    );
+    expect(hotSnap.hourlyWindows?.[0]?.status).toBe('avoid');
+    expect(hotSnap.hourlyWindows?.[1]?.status).toBe('caution');
+
+    const cachedSnap = await fetchCoordinatesWeather(
+      { latitude: 23.52, longitude: 87.31, name: 'Durgapur' },
+      hotFetch,
+    );
+    expect(cachedSnap.districtName).toBe('Durgapur');
   });
 });

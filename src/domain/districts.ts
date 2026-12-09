@@ -9,17 +9,19 @@ export interface DistrictInfo {
   fallbackWindKmh: number;
 }
 
+const DEFAULT_DISTRICT: DistrictInfo = {
+  id: 'nadia',
+  name: 'Nadia',
+  state: 'West Bengal',
+  latitude: 23.471,
+  longitude: 88.5565,
+  fallbackTempC: 33,
+  fallbackRainPct: 68,
+  fallbackWindKmh: 18,
+};
+
 export const DISTRICTS: DistrictInfo[] = [
-  {
-    id: 'nadia',
-    name: 'Nadia',
-    state: 'West Bengal',
-    latitude: 23.471,
-    longitude: 88.5565,
-    fallbackTempC: 33,
-    fallbackRainPct: 68,
-    fallbackWindKmh: 18,
-  },
+  DEFAULT_DISTRICT,
   {
     id: 'hooghly',
     name: 'Hooghly',
@@ -95,5 +97,5 @@ export const DISTRICTS: DistrictInfo[] = [
 /** Look up a preset agricultural district by ID, defaulting to Nadia. */
 export function findDistrict(districtId: string): DistrictInfo {
   const found = DISTRICTS.find((d) => d.id === districtId.toLowerCase());
-  return found ?? DISTRICTS[0]!;
+  return found ?? DEFAULT_DISTRICT;
 }

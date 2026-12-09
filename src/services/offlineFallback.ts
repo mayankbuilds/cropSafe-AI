@@ -1,3 +1,4 @@
+import { SCHEMA_LIMITS, WEATHER_THRESHOLDS } from '../domain/constants.js';
 import type { ContactKey } from '../domain/contacts.js';
 import type { GeminiExtraction, Language, WeatherSnapshot } from '../domain/schema.js';
 
@@ -8,7 +9,7 @@ function buildExposureFallback(
 ): GeminiExtraction {
   return {
     severity: 'critical',
-    cropOrContext: cropHint || 'Chemical Exposure Emergency',
+    cropOrContext: cropHint ?? 'Chemical Exposure Emergency',
     summaryEn:
       'Possible pesticide exposure detected. Stop spraying immediately, move to fresh air, wash affected skin/eyes for 15 minutes, and contact Poison Control (1800-116-117) or Ambulance (108).',
     summaryHi:
@@ -44,7 +45,7 @@ function buildSprayBlockedFallback(
 ): GeminiExtraction {
   return {
     severity: 'high',
-    cropOrContext: cropHint || 'Weather-Blocked Spraying Advisory',
+    cropOrContext: cropHint ?? 'Weather-Blocked Spraying Advisory',
     summaryEn: `Hold spraying in ${weather.districtName}: ${weather.rainProbabilityPct}% rain chance and ${weather.windSpeedKmh} km/h wind will wash away or drift chemicals.`,
     summaryHi: `${weather.districtName} में अभी छिड़काव न करें: ${weather.rainProbabilityPct}% बारिश की संभावना और ${weather.windSpeedKmh} किमी/घंटा हवा से दवा बह जाएगी।`,
     summaryBn: `${weather.districtName}-এ এখনই স্প্রে করবেন না: ${weather.rainProbabilityPct}% বৃষ্টির সম্ভাবনা এবং ${weather.windSpeedKmh} কিমি/ঘণ্টা বাতাসে ওষুধ নষ্ট হবে।`,
@@ -69,45 +70,58 @@ function buildSprayBlockedFallback(
   };
 }
 
-function buildGeneralFallback(
-  snippet: string,
-  weather: WeatherSnapshot,
-  contacts: ContactKey[],
-  isCropLoss: boolean,
-  isSpray: boolean,
-  cropHint?: string,
-): GeminiExtraction {
+interface GeneralFallbackParams {
+  snippet: string;
+  weather: WeatherSnapshot;
+  contacts: ContactKey[];
+  isCropLoss: boolean;
+  isSpray: boolean;
+  cropHint?: string;
+}
+
+function buildGeneralFallback(params: GeneralFallbackParams): GeminiExtraction {
+  const { snippet, weather, contacts, isCropLoss, isSpray, cropHint } = params;
+  const copy = isCropLoss
+    ? {
+        severity: 'high' as const,
+        cropOrContext: cropHint ?? 'Crop Loss & Insurance Action',
+        summaryEn: `Document crop damage immediately with geo-tagged photos and notify PMFBY (14447) within 72 hours. Live weather in ${weather.districtName}: ${weather.temperatureC}°C.`,
+        summaryHi: `फसल नुकसान की तुरंत फोटो लें और 72 घंटे के भीतर PMFBY (14447) पर दर्ज करें। ${weather.districtName} का मौसम: ${weather.temperatureC}°C।`,
+        summaryBn: `ফসলের ক্ষতির ছবি তুলে ৭২ ঘণ্টার মধ্যে PMFBY (14447)-এ জানান। ${weather.districtName}: ${weather.temperatureC}°C।`,
+        step3En: 'Report crop loss to PMFBY (14447) within 72 hours.',
+        step3Hi: '72 घंटे के भीतर 14447 पर फसल बीमा सूचना दें।',
+        step3Bn: '৭২ ঘণ্টার মধ্যে ১৪৪৪৭ নম্বরে ফসল বিমা দাবি জানান।',
+      }
+    : {
+        severity: 'moderate' as const,
+        cropOrContext: cropHint ?? 'Crop & Weather Care',
+        summaryEn: `Review symptoms with Kisan Call Center (1800-180-1551) before applying any chemical. Live weather in ${weather.districtName}: ${weather.temperatureC}°C, ${weather.rainProbabilityPct}% rain chance.`,
+        summaryHi: `कोई भी दवा डालने से पहले किसान कॉल सेंटर (1800-180-1551) से सलाह लें। ${weather.districtName}: ${weather.temperatureC}°C, बारिश ${weather.rainProbabilityPct}%।`,
+        summaryBn: `যেকোনো ওষুধ প্রয়োগের আগে কিষাণ কল সেন্টার (1800-180-1551)-এ পরামর্শ নিন। ${weather.districtName}: ${weather.temperatureC}°C, বৃষ্টি ${weather.rainProbabilityPct}%।`,
+        step3En: 'Wear gloves and mask before handling any farm chemical.',
+        step3Hi: 'दवा छूते समय दस्ताने और मास्क पहनें।',
+        step3Bn: 'ওষুধ ব্যবহারের সময় গ্লাভস ও মাস্ক পরুন।',
+      };
   return {
-    severity: isCropLoss ? 'high' : 'moderate',
-    cropOrContext:
-      cropHint || (isCropLoss ? 'Crop Loss & Insurance Action' : 'Crop & Weather Care'),
-    summaryEn: isCropLoss
-      ? `Document crop damage immediately with geo-tagged photos and notify PMFBY (14447) within 72 hours. Live weather in ${weather.districtName}: ${weather.temperatureC}°C.`
-      : `Review symptoms with Kisan Call Center (1800-180-1551) before applying any chemical. Live weather in ${weather.districtName}: ${weather.temperatureC}°C, ${weather.rainProbabilityPct}% rain chance.`,
-    summaryHi: isCropLoss
-      ? `फसल नुकसान की तुरंत फोटो लें और 72 घंटे के भीतर PMFBY (14447) पर दर्ज करें। ${weather.districtName} का मौसम: ${weather.temperatureC}°C।`
-      : `कोई भी दवा डालने से पहले किसान कॉल सेंटर (1800-180-1551) से सलाह लें। ${weather.districtName}: ${weather.temperatureC}°C, बारिश ${weather.rainProbabilityPct}%।`,
-    summaryBn: isCropLoss
-      ? `ফসলের ক্ষতির ছবি তুলে ৭২ ঘণ্টার মধ্যে PMFBY (14447)-এ জানান। ${weather.districtName}: ${weather.temperatureC}°C।`
-      : `যেকোনো ওষুধ প্রয়োগের আগে কিষাণ কল সেন্টার (1800-180-1551)-এ পরামর্শ নিন। ${weather.districtName}: ${weather.temperatureC}°C, বৃষ্টি ${weather.rainProbabilityPct}%।`,
+    severity: copy.severity,
+    cropOrContext: copy.cropOrContext,
+    summaryEn: copy.summaryEn,
+    summaryHi: copy.summaryHi,
+    summaryBn: copy.summaryBn,
     stepsEn: [
       'Inspect affected leaves/stems in daylight and keep photos ready.',
       'Call Kisan Call Center (1800-180-1551) in your local language for verified dosage.',
-      isCropLoss
-        ? 'Report crop loss to PMFBY (14447) within 72 hours.'
-        : 'Wear gloves and mask before handling any farm chemical.',
+      copy.step3En,
     ],
     stepsHi: [
       'दिन की रोशनी में प्रभावित पत्तियों की साफ फोटो रखें।',
       'सही मात्रा जानने के लिए किसान कॉल सेंटर (1800-180-1551) पर कॉल करें।',
-      isCropLoss ? '72 घंटे के भीतर 14447 पर फसल बीमा सूचना दें।' : 'दवा छूते समय दस्ताने और मास्क पहनें।',
+      copy.step3Hi,
     ],
     stepsBn: [
       'দিনের আলোয় আক্রান্ত পাতার পরিষ্কার ছবি তুলে রাখুন।',
       'সঠিক মাত্রা জানতে কিষাণ কল সেন্টারে (1800-180-1551) কল করুন।',
-      isCropLoss
-        ? '৭২ ঘণ্টার মধ্যে ১৪৪৪৭ নম্বরে ফসল বিমা দাবি জানান।'
-        : 'ওষুধ ব্যবহারের সময় গ্লাভস ও মাস্ক পরুন।',
+      copy.step3Bn,
     ],
     facts: [{ claim: 'Farmer input recorded for triage', evidenceQuote: snippet }],
     recommendedContactKeys: contacts,
@@ -127,16 +141,25 @@ export function buildOfflineExtraction(
     /(spray|chidkav|chhidkav|pesticide|insecticide|fungicide|herbicide|dawai|sprey)/i.test(lower);
   const isCropLoss = /(hail|ola|flood|baadh|destroyed|ruined|loss|bima)/i.test(lower);
 
-  const snippet = message.trim().slice(0, 140);
+  const snippet = message.trim().slice(0, SCHEMA_LIMITS.SNIPPET_MAX_CHARS);
   const contacts: ContactKey[] = ['KCC'];
-  if (isExposure) contacts.push('NPIC', 'AMBULANCE');
-  if (isCropLoss) contacts.push('PMFBY');
+  if (isExposure) {
+    contacts.push('NPIC', 'AMBULANCE');
+  }
+  if (isCropLoss) {
+    contacts.push('PMFBY');
+  }
 
-  if (isExposure) return buildExposureFallback(snippet, contacts, cropHint);
-  if (isSpray && (weather.rainProbabilityPct >= 60 || weather.windSpeedKmh >= 20)) {
+  if (isExposure) {
+    return buildExposureFallback(snippet, contacts, cropHint);
+  }
+  const weatherUnsafe =
+    weather.rainProbabilityPct >= WEATHER_THRESHOLDS.RAIN_AVOID_PCT ||
+    weather.windSpeedKmh >= WEATHER_THRESHOLDS.WIND_AVOID_KMH;
+  if (isSpray && weatherUnsafe) {
     return buildSprayBlockedFallback(snippet, weather, contacts, cropHint);
   }
-  return buildGeneralFallback(snippet, weather, contacts, isCropLoss, isSpray, cropHint);
+  return buildGeneralFallback({ snippet, weather, contacts, isCropLoss, isSpray, cropHint });
 }
 
 /** Build a deterministic tri-lingual follow-up reply when Gemini is unavailable. */
@@ -166,7 +189,11 @@ export function buildOfflineChatReply(
     },
   };
   const group = replyTable[language];
-  if (isNeem) return group.neem;
-  if (isPpe) return group.ppe;
+  if (isNeem) {
+    return group.neem;
+  }
+  if (isPpe) {
+    return group.ppe;
+  }
   return group.def;
 }

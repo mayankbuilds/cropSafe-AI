@@ -1,15 +1,30 @@
+import { buildFollowUpAssistant } from './cardChat.js';
 import { saveToHistory } from './history.js';
 import { UI_LABELS } from './i18n.js';
 import { el } from './location.js';
 
+/** @type {Record<string, string>} */
+const LANG_LOCALE = { en: 'en-IN', hi: 'hi-IN', bn: 'bn-IN' };
+
+/**
+ * @param {string} text
+ * @param {import('./types.js').LanguageCode} lang
+ */
 function readAloud(text, lang) {
-  if (!('speechSynthesis' in window)) return;
+  if (!('speechSynthesis' in window)) {
+    return;
+  }
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = lang === 'hi' ? 'hi-IN' : lang === 'bn' ? 'bn-IN' : 'en-IN';
+  utter.lang = LANG_LOCALE[lang] || 'en-IN';
   window.speechSynthesis.speak(utter);
 }
 
+/**
+ * @param {import('./types.js').ActionCardData} card
+ * @param {import('./types.js').AppState} state
+ * @param {(card: import('./types.js').ActionCardData) => void} onRerender
+ */
 function buildRiskGate(card, state, onRerender) {
   const t = UI_LABELS[state.language] || UI_LABELS.en;
   const gate = el('div', 'alert alert-critical');
@@ -42,6 +57,11 @@ function buildRiskGate(card, state, onRerender) {
   return gate;
 }
 
+/**
+ * @param {import('./types.js').ActionCardData} card
+ * @param {import('./types.js').CardTranslation} active
+ * @param {import('./types.js').LanguageCode} lang
+ */
 function buildPlanPanel(card, active, lang) {
   const summaryBox = el('div', 'field');
   summaryBox.appendChild(el('h3', '', card.cropOrContext));
@@ -56,7 +76,9 @@ function buildPlanPanel(card, active, lang) {
   const stepsBox = el('div', 'field bento-mt');
   stepsBox.appendChild(el('h3', '', 'Verified Action Steps'));
   const ol = document.createElement('ol');
-  for (const s of active.steps) ol.appendChild(el('li', '', s));
+  for (const s of active.steps) {
+    ol.appendChild(el('li', '', s));
+  }
   stepsBox.appendChild(ol);
 
   const panel = el('div', 'tab-panel');
@@ -65,6 +87,25 @@ function buildPlanPanel(card, active, lang) {
   return panel;
 }
 
+/** @param {import('./types.js').ActionCardData} card */
+function buildFactsSection(card) {
+  const factsBox = el('div', 'field');
+  factsBox.appendChild(el('h3', '', 'Evidence & Weather Verification'));
+  const ul = document.createElement('ul');
+  for (const f of card.facts || []) {
+    const li = document.createElement('li');
+    li.appendChild(el('span', 'badge badge-ok', f.status));
+    li.appendChild(document.createTextNode(` ${f.claim} `));
+    if (f.evidenceQuote) {
+      li.appendChild(el('small', '', `("${f.evidenceQuote}")`));
+    }
+    ul.appendChild(li);
+  }
+  factsBox.appendChild(ul);
+  return factsBox;
+}
+
+/** @param {import('./types.js').ActionCardData} card */
 function buildSafetyPanel(card) {
   const panel = el('div', 'tab-panel');
   panel.hidden = true;
@@ -80,23 +121,51 @@ function buildSafetyPanel(card) {
     panel.appendChild(hBox);
   }
   if (card.facts && card.facts.length > 0) {
-    const factsBox = el('div', 'field');
-    factsBox.appendChild(el('h3', '', 'Evidence & Weather Verification'));
-    const ul = document.createElement('ul');
-    for (const f of card.facts) {
-      const li = document.createElement('li');
-      li.appendChild(el('span', 'badge badge-ok', f.status));
-      li.appendChild(document.createTextNode(` ${f.claim} `));
-      if (f.evidenceQuote) li.appendChild(el('small', '', `("${f.evidenceQuote}")`));
-      ul.appendChild(li);
-    }
-    factsBox.appendChild(ul);
-    panel.appendChild(factsBox);
+    panel.appendChild(buildFactsSection(card));
   }
   panel.appendChild(el('p', 'audit-hash', `SHA-256 Audit Hash: ${card.auditHash}`));
   return panel;
 }
 
+/**
+ * @param {string} label
+ * @param {string} query
+ */
+function buildMapLink(label, query) {
+  const link = el('a', 'btn', label);
+  link.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return link;
+}
+
+/** @param {import('./types.js').ActionCardData} card */
+function buildExportRow(card) {
+  const exportRow = el('div', 'demo-row bento-mt');
+  const smsBtn = el('button', 'btn', 'Copy SMS Summary');
+  smsBtn.type = 'button';
+  smsBtn.addEventListener('click', () => navigator.clipboard?.writeText(card.smsText));
+  const icsBtn = el('button', 'btn', 'Download .ics Reminder');
+  icsBtn.type = 'button';
+  icsBtn.addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([card.icsEvent], { type: 'text/calendar' }));
+    a.download = 'cropsafe-ai-reminder.ics';
+    a.click();
+  });
+  const printBtn = el('button', 'btn', 'Print / Save PDF');
+  printBtn.type = 'button';
+  printBtn.addEventListener('click', () => window.print());
+  const place = `${card.weather.districtName} ${card.weather.state}`;
+  const kvkMap = buildMapLink('Nearest Krishi Kendra (Maps)', `Krishi Vigyan Kendra ${place}`);
+  const hospMap = buildMapLink('Nearest Hospital (Maps)', `Government Hospital ${place}`);
+  for (const b of [smsBtn, icsBtn, printBtn, kvkMap, hospMap]) {
+    exportRow.appendChild(b);
+  }
+  return exportRow;
+}
+
+/** @param {import('./types.js').ActionCardData} card */
 function buildHelplinesPanel(card) {
   const panel = el('div', 'tab-panel');
   panel.hidden = true;
@@ -116,122 +185,15 @@ function buildHelplinesPanel(card) {
   }
   contactsBox.appendChild(list);
   panel.appendChild(contactsBox);
-
-  const exportRow = el('div', 'demo-row bento-mt');
-  const smsBtn = el('button', 'btn', 'Copy SMS Summary');
-  smsBtn.type = 'button';
-  smsBtn.addEventListener('click', () => navigator.clipboard?.writeText(card.smsText));
-  const icsBtn = el('button', 'btn', 'Download .ics Reminder');
-  icsBtn.type = 'button';
-  icsBtn.addEventListener('click', () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([card.icsEvent], { type: 'text/calendar' }));
-    a.download = 'cropsafe-ai-reminder.ics';
-    a.click();
-  });
-  const printBtn = el('button', 'btn', 'Print / Save PDF');
-  printBtn.type = 'button';
-  printBtn.addEventListener('click', () => window.print());
-  const kvkMap = el('a', 'btn', 'Nearest Krishi Kendra (Maps)');
-  kvkMap.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`Krishi Vigyan Kendra ${card.weather.districtName} ${card.weather.state}`)}`;
-  kvkMap.target = '_blank';
-  kvkMap.rel = 'noopener noreferrer';
-  const hospMap = el('a', 'btn', 'Nearest Hospital (Maps)');
-  hospMap.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`Government Hospital ${card.weather.districtName} ${card.weather.state}`)}`;
-  hospMap.target = '_blank';
-  hospMap.rel = 'noopener noreferrer';
-
-  for (const b of [smsBtn, icsBtn, printBtn, kvkMap, hospMap]) exportRow.appendChild(b);
-  panel.appendChild(exportRow);
+  panel.appendChild(buildExportRow(card));
   return panel;
 }
 
-function buildFollowUpAssistant(card, state) {
-  const box = el('div', 'field bento-mt');
-  box.appendChild(el('h3', '', 'Ask Follow-Up Assistant'));
-  const chips = el('div', 'demo-row');
-  const prompts = [
-    'Can I use neem oil or organic spray instead?',
-    'What PPE gear do I need before spraying?',
-    'When is the safest time to spray today?',
-  ];
-  const input = document.createElement('input');
-  input.type = 'text';
-  input.placeholder = 'Ask a follow-up question about this crop or weather...';
-  input.setAttribute('aria-label', 'Follow-up question');
-  const replyBox = el(
-    'div',
-    'weather-banner',
-    'Tap a quick question or type your own follow-up above.',
-  );
-
-  async function askQuestion(qText) {
-    const q = qText.trim();
-    if (q.length < 3) return;
-    replyBox.textContent = 'Thinking...';
-    const res = await fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        districtId: card.weather.districtId,
-        question: q,
-        language: state.language,
-        contextSummary: card.summary,
-      }),
-    });
-    const data = await res.json();
-    replyBox.textContent = res.ok
-      ? `${data.reply} (${data.mode})`
-      : `Error: ${data.message || data.error}`;
-  }
-
-  for (const text of prompts) {
-    const chip = el('button', 'btn', text);
-    chip.type = 'button';
-    chip.addEventListener('click', () => {
-      input.value = text;
-      askQuestion(text);
-    });
-    chips.appendChild(chip);
-  }
-  const row = el('div', 'demo-row');
-  const askBtn = el('button', 'btn btn-primary', 'Ask AI');
-  askBtn.type = 'button';
-  askBtn.addEventListener('click', () => askQuestion(input.value));
-  row.appendChild(input);
-  row.appendChild(askBtn);
-  box.appendChild(chips);
-  box.appendChild(row);
-  box.appendChild(replyBox);
-  return box;
-}
-
-/** Render the 4-tab Verified Action Card and update local triage history. */
-export function renderActionCard(card, { cardOutput, historyBox, state, onRerender }) {
-  state.currentCard = card;
-  const active = card.translations[state.language] || card.translations.en;
-  cardOutput.textContent = '';
-
-  const headerRow = el('div', 'demo-row');
-  headerRow.appendChild(el('span', `badge badge-${card.severity}`, `Severity: ${card.severity}`));
-  headerRow.appendChild(el('span', 'badge badge-ok', `Grounding: ${card.groundingScorePct}%`));
-  headerRow.appendChild(el('span', 'badge badge-ok', `Mode: ${card.mode}`));
-  cardOutput.appendChild(headerRow);
-
-  if (card.requiresRiskAck && !card.riskAcknowledged) {
-    cardOutput.appendChild(buildRiskGate(card, state, onRerender));
-  }
-
-  const chatPanel = el('div', 'tab-panel');
-  chatPanel.hidden = true;
-  chatPanel.appendChild(buildFollowUpAssistant(card, state));
-  const tabs = [
-    { label: 'Action Plan', panel: buildPlanPanel(card, active, state.language) },
-    { label: `Safety & Evidence (${card.hazards.length})`, panel: buildSafetyPanel(card) },
-    { label: `Helplines & Maps (${card.contacts.length})`, panel: buildHelplinesPanel(card) },
-    { label: 'Ask AI', panel: chatPanel },
-  ];
-
+/**
+ * @param {HTMLElement} cardOutput
+ * @param {Array<{ label: string, panel: HTMLElement }>} tabs
+ */
+function renderCardTabs(cardOutput, tabs) {
   const tabBar = el('div', 'card-tabs');
   tabBar.setAttribute('role', 'tablist');
   tabs.forEach((t, idx) => {
@@ -250,8 +212,43 @@ export function renderActionCard(card, { cardOutput, historyBox, state, onRerend
     });
     tabBar.appendChild(btn);
   });
-
   cardOutput.appendChild(tabBar);
-  tabs.forEach((t) => cardOutput.appendChild(t.panel));
+  for (const t of tabs) {
+    cardOutput.appendChild(t.panel);
+  }
+}
+
+/**
+ * Render the 4-tab Verified Action Card and update local triage history.
+ * @param {import('./types.js').ActionCardData} card
+ * @param {{ cardOutput: HTMLElement | null, historyBox: HTMLElement | null, state: import('./types.js').AppState, onRerender: (card: import('./types.js').ActionCardData) => void }} ctx
+ */
+export function renderActionCard(card, { cardOutput, historyBox, state, onRerender }) {
+  if (!cardOutput) {
+    return;
+  }
+  state.currentCard = card;
+  const active = card.translations[state.language] || card.translations.en;
+  cardOutput.textContent = '';
+
+  const headerRow = el('div', 'demo-row');
+  headerRow.appendChild(el('span', `badge badge-${card.severity}`, `Severity: ${card.severity}`));
+  headerRow.appendChild(el('span', 'badge badge-ok', `Grounding: ${card.groundingScorePct}%`));
+  headerRow.appendChild(el('span', 'badge badge-ok', `Mode: ${card.mode}`));
+  cardOutput.appendChild(headerRow);
+
+  if (card.requiresRiskAck && !card.riskAcknowledged) {
+    cardOutput.appendChild(buildRiskGate(card, state, onRerender));
+  }
+
+  const chatPanel = el('div', 'tab-panel');
+  chatPanel.hidden = true;
+  chatPanel.appendChild(buildFollowUpAssistant(card, state));
+  renderCardTabs(cardOutput, [
+    { label: 'Action Plan', panel: buildPlanPanel(card, active, state.language) },
+    { label: `Safety & Evidence (${card.hazards.length})`, panel: buildSafetyPanel(card) },
+    { label: `Helplines & Maps (${card.contacts.length})`, panel: buildHelplinesPanel(card) },
+    { label: 'Ask AI', panel: chatPanel },
+  ]);
   saveToHistory(card, historyBox, onRerender);
 }

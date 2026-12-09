@@ -41,7 +41,7 @@ flowchart LR
 - **Code Quality:** Strict TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`), modular separation (`src/domain/`, `src/services/`, `src/routes/`, `src/middleware/`), Zod `.strict()` schemas, ESLint + Prettier.
 - **Security:** `helmet` strict CSP (`frame-ancestors 'none'`), per-IP rate limiting, magic-byte upload verification (`src/domain/fileSniff.ts`), prompt-injection filtering, unverified phone redaction, server-enforced `422` Risk Gate, and [SECURITY.md](SECURITY.md) / [security/](security/).
 - **Efficiency & Resilience:** SHA-256 LRU TTL cache (`X-Cache: HIT`), **100% deterministic offline fallback** (works with zero `GEMINI_API_KEY` and zero external DB), and multi-stage `Dockerfile` for Google Cloud Run.
-- **Testing:** Automated Vitest unit, Supertest API integration, `jsdom` + `axe-core` accessibility, and Playwright E2E browser tests (`81` total tests, `96%+` line coverage) with GitHub Actions CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+- **Testing:** Automated Vitest unit, Supertest API integration, `jsdom` + `axe-core` accessibility, and Playwright E2E + live multi-viewport `axe-core` browser tests (`87` Vitest + `4` Playwright E2E tests, `97.84%` line coverage) with GitHub Actions CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
 - **Accessibility:** Full tri-lingual UI & audio (**English**, **हिन्दी**, **বাংলা**), dedicated AI Agronomy Assistant tab, Web Speech API Read-Aloud, `A`/`+A` font toggle, semantic HTML landmarks, and `0` `axe-core` WCAG 2.2 AA violations.
 
 ---

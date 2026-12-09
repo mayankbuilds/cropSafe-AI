@@ -16,6 +16,45 @@ paths:
       responses:
         '200':
           description: Array of districts
+  /api/demos:
+    get:
+      summary: List one-click agricultural safety demo scenarios
+      responses:
+        '200':
+          description: Array of demo scenarios
+  /api/locations/search:
+    get:
+      summary: Search Indian cities, towns, and villages via Open-Meteo Geocoding
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Matching Indian locations
+        '400':
+          description: Invalid query length
+  /api/weather/coords:
+    get:
+      summary: Fetch live Open-Meteo weather snapshot for custom coordinates
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: lon
+          in: query
+          required: true
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Weather snapshot for custom coordinates
+        '400':
+          description: Invalid coordinates
   /api/weather/{districtId}:
     get:
       summary: Fetch live Open-Meteo weather snapshot for a district
@@ -50,3 +89,11 @@ paths:
           description: Action dispatched
         '422':
           description: Risk acknowledgment required
+  /api/chat:
+    post:
+      summary: Answer farmer follow-up safety questions in EN, HI, or BN
+      responses:
+        '200':
+          description: Verified AI Assistant reply
+        '400':
+          description: Validation or prompt-injection error

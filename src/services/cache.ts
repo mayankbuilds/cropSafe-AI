@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { WEATHER_CONFIG } from '../domain/constants.js';
 
 interface CacheEntry<T> {
   value: T;
@@ -10,7 +11,7 @@ export class LruTtlCache<T> {
 
   constructor(
     private readonly maxEntries = 100,
-    private readonly ttlMs = 15 * 60_000,
+    private readonly ttlMs = WEATHER_CONFIG.DEFAULT_CACHE_TTL_MS,
   ) {}
 
   static hashKey(parts: unknown): string {
@@ -19,7 +20,9 @@ export class LruTtlCache<T> {
 
   get(key: string): T | undefined {
     const entry = this.store.get(key);
-    if (!entry) return undefined;
+    if (!entry) {
+      return undefined;
+    }
     if (Date.now() > entry.expiresAt) {
       this.store.delete(key);
       return undefined;
@@ -35,7 +38,9 @@ export class LruTtlCache<T> {
       this.store.delete(key);
     } else if (this.store.size >= this.maxEntries) {
       const oldestKey = this.store.keys().next().value;
-      if (oldestKey !== undefined) this.store.delete(oldestKey);
+      if (oldestKey !== undefined) {
+        this.store.delete(oldestKey);
+      }
     }
     this.store.set(key, { value, expiresAt: Date.now() + this.ttlMs });
   }

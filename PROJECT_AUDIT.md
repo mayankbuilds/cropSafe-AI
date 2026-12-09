@@ -2,10 +2,10 @@
 
 ## 1. Engineering & Verification Summary
 
-- **Language & Strictness:** TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`)
-- **Automated Tests:** 10 test suites, 29 tests passing (Unit, Supertest API Integration, Security, DOM contracts, and `jsdom` + `axe-core` Accessibility)
-- **Code Coverage (`@vitest/coverage-v8`):** `98.56%`+ Statements / Lines · `96.42%` Functions · `88.47%`+ Branches
-- **Accessibility (`axe-core`):** `0` WCAG 2.2 AA violations across `index.html`, `app.html`, and `404.html`
+- **Language & Strictness:** TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`) + strict JSDoc `checkJs: true` on all browser ES modules
+- **Automated Tests:** 11 Vitest suites (`87` tests: Unit, Supertest API Integration, Security, DOM contracts, `jsdom` + `axe-core`) + `4` Playwright E2E & multi-viewport live `axe-core` browser tests (including rendered Critical Action Card)
+- **Code Coverage (`@vitest/coverage-v8`):** `97.84%` Statements / Lines · `98.64%` Functions · `88.42%` Branches (`gemini.ts` `97.38%` Stmts / `97.36%` Branches)
+- **Accessibility (`axe-core`):** `0` WCAG 2.2 AA violations across `index.html`, `app.html`, `404.html`, and live mobile/tablet/desktop Playwright viewports (`360px`, `768px`, `1280px`)
 - **Dependency Audit (`npm audit --omit=dev`):** `0` production vulnerabilities
 
 ## 2. Rubric Alignment Matrix

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import compression from 'compression';
 import express, { type Express } from 'express';
+import { HTTP_STATUS, SECURITY_LIMITS } from './domain/constants.js';
 import {
   createApiRateLimiter,
   errorHandler,
@@ -13,7 +14,9 @@ import { createApiRouter } from './routes/api.js';
 
 function resolvePublicDir(): string {
   const cwdPublic = path.resolve(process.cwd(), 'public');
-  if (fs.existsSync(cwdPublic)) return cwdPublic;
+  if (fs.existsSync(cwdPublic)) {
+    return cwdPublic;
+  }
   const metaUrl = typeof import.meta !== 'undefined' ? import.meta.url : undefined;
   if (typeof metaUrl === 'string' && metaUrl.length > 0) {
     return path.resolve(path.dirname(fileURLToPath(metaUrl)), '..', 'public');
@@ -28,9 +31,11 @@ export function createApp(options?: { rateLimitMax?: number }): Express {
   app.use(requestIdMiddleware);
   app.use(securityHeaders);
   app.use(compression());
-  app.use(express.json({ limit: '8mb' }));
+  app.use(express.json({ limit: SECURITY_LIMITS.JSON_BODY_LIMIT }));
 
-  const rateMax = options?.rateLimitMax ?? Number(process.env.RATE_LIMIT_MAX || 120);
+  const rateMax =
+    options?.rateLimitMax ??
+    Number(process.env.RATE_LIMIT_MAX ?? SECURITY_LIMITS.DEFAULT_RATE_LIMIT_MAX);
   app.use('/api', createApiRateLimiter(rateMax), createApiRouter());
 
   const publicDir = resolvePublicDir();
@@ -41,7 +46,7 @@ export function createApp(options?: { rateLimitMax?: number }): Express {
   });
 
   app.use((_req, res) => {
-    res.status(404).sendFile(path.join(publicDir, '404.html'));
+    res.status(HTTP_STATUS.NOT_FOUND).sendFile(path.join(publicDir, '404.html'));
   });
 
   app.use(errorHandler);

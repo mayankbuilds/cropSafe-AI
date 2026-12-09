@@ -1,31 +1,25 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
+import { CACHE_CONFIG, HTTP_STATUS, SCHEMA_LIMITS } from '../domain/constants.js';
 import { DEMO_SCENARIOS } from '../domain/demos.js';
 import { validateAttachmentMagicBytes } from '../domain/fileSniff.js';
 import { detectPromptInjection } from '../domain/rules.js';
-import {
-  AcknowledgeRequestSchema,
-  AnalyzeRequestSchema,
-  ChatRequestSchema,
-  type AnalyzeRequest,
-} from '../domain/schema.js';
+import { AnalyzeRequestSchema, ChatRequestSchema, type AnalyzeRequest } from '../domain/schema.js';
 import { buildVerifiedActionCard, type ActionCard } from '../domain/verify.js';
 import { LruTtlCache } from '../services/cache.js';
 import { answerFollowUpQuestion, extractStructuredGuidance } from '../services/gemini.js';
 import { DISTRICTS, fetchCoordinatesWeather, fetchDistrictWeather } from '../services/weather.js';
+import { handleAcknowledge, handleDispatch, type CardRecord } from './actionRoutes.js';
 import { handleCoordsWeather, handleLocationSearch } from './locationRoutes.js';
 
 export { DEMO_SCENARIOS };
-
-interface CardRecord {
-  auditHash: string;
-  requiresRiskAck: boolean;
-}
 
 function validateAnalyzeAttachments(input: AnalyzeRequest, res: Response): boolean {
   for (const att of input.attachments ?? []) {
     const sniff = validateAttachmentMagicBytes(att.base64Data, att.mimeType);
     if (!sniff.ok) {
-      res.status(400).json({ error: 'invalid_attachment', message: sniff.reason });
+      res
+        .status(HTTP_STATUS.BAD_REQUEST)
+        .json({ error: 'invalid_attachment', message: sniff.reason });
       return false;
     }
   }
@@ -53,6 +47,51 @@ function buildAnalyzeCacheKey(
   });
 }
 
+async function computeAndCacheCard(
+  input: AnalyzeRequest,
+  weather: Awaited<ReturnType<typeof fetchDistrictWeather>>,
+  cacheKey: string,
+  analysisCache: LruTtlCache<ActionCard>,
+  cardRegistry: Map<string, CardRecord>,
+): Promise<ActionCard> {
+  const { extraction, mode } = await extractStructuredGuidance({
+    message: input.message,
+    cropHint: input.cropHint,
+    weather,
+    attachments: input.attachments,
+  });
+  const card = buildVerifiedActionCard({
+    extraction,
+    sourceMessage: input.message,
+    weather,
+    language: input.language,
+    mode,
+    acknowledgeRisk: input.acknowledgeRisk,
+  });
+  analysisCache.set(cacheKey, card);
+  cardRegistry.set(card.id, { auditHash: card.auditHash, requiresRiskAck: card.requiresRiskAck });
+  return card;
+}
+
+function parseAnalyzeInput(req: Request, res: Response): AnalyzeRequest | null {
+  const parsed = AnalyzeRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(HTTP_STATUS.BAD_REQUEST).json({
+      error: 'validation_error',
+      issues: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+    });
+    return null;
+  }
+  if (detectPromptInjection(parsed.data.message)) {
+    res.status(HTTP_STATUS.BAD_REQUEST).json({
+      error: 'prompt_injection_detected',
+      message: 'Input contains disallowed instruction-override patterns.',
+    });
+    return null;
+  }
+  return validateAnalyzeAttachments(parsed.data, res) ? parsed.data : null;
+}
+
 async function handleAnalyze(
   req: Request,
   res: Response,
@@ -61,29 +100,14 @@ async function handleAnalyze(
   cardRegistry: Map<string, CardRecord>,
 ): Promise<void> {
   try {
-    const parsed = AnalyzeRequestSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({
-        error: 'validation_error',
-        issues: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
-      });
+    const input = parseAnalyzeInput(req, res);
+    if (!input) {
       return;
     }
-    const input = parsed.data;
-    if (detectPromptInjection(input.message)) {
-      res.status(400).json({
-        error: 'prompt_injection_detected',
-        message: 'Input contains disallowed instruction-override patterns.',
-      });
-      return;
-    }
-    if (!validateAnalyzeAttachments(input, res)) return;
-
     const weather = input.locationOverride
       ? await fetchCoordinatesWeather(input.locationOverride)
       : await fetchDistrictWeather(input.districtId);
     const cacheKey = buildAnalyzeCacheKey(input, weather);
-
     const cached = analysisCache.get(cacheKey);
     if (cached) {
       res.setHeader('X-Cache', 'HIT');
@@ -96,22 +120,7 @@ async function handleAnalyze(
       return;
     }
 
-    const { extraction, mode } = await extractStructuredGuidance({
-      message: input.message,
-      cropHint: input.cropHint,
-      weather,
-      attachments: input.attachments,
-    });
-    const card = buildVerifiedActionCard({
-      extraction,
-      sourceMessage: input.message,
-      weather,
-      language: input.language,
-      mode,
-      acknowledgeRisk: input.acknowledgeRisk,
-    });
-    analysisCache.set(cacheKey, card);
-    cardRegistry.set(card.id, { auditHash: card.auditHash, requiresRiskAck: card.requiresRiskAck });
+    const card = await computeAndCacheCard(input, weather, cacheKey, analysisCache, cardRegistry);
     res.setHeader('X-Cache', 'MISS');
     res.json({ actionCard: card });
   } catch (err) {
@@ -119,68 +128,18 @@ async function handleAnalyze(
   }
 }
 
-function handleAcknowledge(
-  req: Request,
-  res: Response,
-  cardRegistry: Map<string, CardRecord>,
-): void {
-  const parsed = AcknowledgeRequestSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'validation_error', issues: parsed.error.issues });
-    return;
-  }
-  const record = cardRegistry.get(parsed.data.actionCardId);
-  if (record && record.auditHash !== parsed.data.auditHash) {
-    res.status(404).json({ error: 'action_card_not_found' });
-    return;
-  }
-  res.json({
-    acknowledged: true,
-    actionCardId: parsed.data.actionCardId,
-    auditHash: parsed.data.auditHash,
-    acknowledgedAt: new Date().toISOString(),
-  });
-}
-
-function handleDispatch(req: Request, res: Response, cardRegistry: Map<string, CardRecord>): void {
-  const { actionCardId, acknowledgeRisk, auditHash, requiresRiskAck } = (req.body ?? {}) as {
-    actionCardId?: string;
-    acknowledgeRisk?: boolean;
-    auditHash?: string;
-    requiresRiskAck?: boolean;
-  };
-  if (!actionCardId) {
-    res.status(400).json({ error: 'missing_action_card_id' });
-    return;
-  }
-  const record = cardRegistry.get(actionCardId);
-  const needsAck = record ? record.requiresRiskAck : Boolean(requiresRiskAck);
-  if (!record && !auditHash) {
-    res.status(404).json({ error: 'action_card_not_found' });
-    return;
-  }
-  if (needsAck && acknowledgeRisk !== true) {
-    res.status(422).json({
-      error: 'risk_acknowledgement_required',
-      message: 'Critical weather or chemical hazard detected. Confirm safety warning first.',
-    });
-    return;
-  }
-  res.json({ dispatched: true, actionCardId, auditHash: record?.auditHash ?? auditHash });
-}
-
 async function handleChat(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const parsed = ChatRequestSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({
+      res.status(HTTP_STATUS.BAD_REQUEST).json({
         error: 'validation_error',
         issues: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
       });
       return;
     }
     if (detectPromptInjection(parsed.data.question)) {
-      res.status(400).json({
+      res.status(HTTP_STATUS.BAD_REQUEST).json({
         error: 'prompt_injection_detected',
         message: 'Question contains disallowed instruction-override patterns.',
       });
@@ -204,7 +163,10 @@ async function handleChat(req: Request, res: Response, next: NextFunction): Prom
 /** Build the Express API router for CropSafe AI triage, weather, and chat endpoints. */
 export function createApiRouter(): Router {
   const router = Router();
-  const analysisCache = new LruTtlCache<ActionCard>(64, 10 * 60_000);
+  const analysisCache = new LruTtlCache<ActionCard>(
+    CACHE_CONFIG.ANALYSIS_MAX_ENTRIES,
+    CACHE_CONFIG.ANALYSIS_TTL_MS,
+  );
   const cardRegistry = new Map<string, CardRecord>();
 
   router.get('/health', (_req, res) => {
@@ -212,7 +174,8 @@ export function createApiRouter(): Router {
       status: 'ok',
       service: 'cropsafe-ai',
       geminiConfigured: Boolean(
-        process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.length > 10,
+        process.env.GEMINI_API_KEY &&
+        process.env.GEMINI_API_KEY.length > SCHEMA_LIMITS.MAX_HISTORY_SLICE,
       ),
       timestamp: new Date().toISOString(),
     });
@@ -228,11 +191,15 @@ export function createApiRouter(): Router {
       next(err);
     }
   });
-  router.post('/analyze', (req, res, next) =>
-    handleAnalyze(req, res, next, analysisCache, cardRegistry),
-  );
-  router.post('/acknowledge', (req, res) => handleAcknowledge(req, res, cardRegistry));
-  router.post('/dispatch', (req, res) => handleDispatch(req, res, cardRegistry));
+  router.post('/analyze', (req, res, next) => {
+    void handleAnalyze(req, res, next, analysisCache, cardRegistry);
+  });
+  router.post('/acknowledge', (req, res) => {
+    handleAcknowledge(req, res, cardRegistry);
+  });
+  router.post('/dispatch', (req, res) => {
+    handleDispatch(req, res, cardRegistry);
+  });
   router.post('/chat', handleChat);
 
   return router;

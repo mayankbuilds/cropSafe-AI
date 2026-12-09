@@ -44,14 +44,30 @@ export const UI_LABELS = {
   },
 };
 
-/** Update static workspace labels and active language button state. */
+/** @param {Array<[string, string]>} textMap */
+function applyLabelMap(textMap) {
+  for (const [sel, value] of textMap) {
+    const node = document.querySelector(sel);
+    if (node) {
+      node.textContent = value;
+    }
+  }
+}
+
+/**
+ * Update static workspace labels and active language button state.
+ * @param {import('./types.js').LanguageCode} lang
+ * @param {import('./types.js').AppState} state
+ * @param {HTMLButtonElement | null} voiceBtn
+ * @param {HTMLFormElement | null} analyzeForm
+ */
 export function applyUiTranslations(lang, state, voiceBtn, analyzeForm) {
   const t = UI_LABELS[lang] || UI_LABELS.en;
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-lang]').forEach((btn) => {
     btn.classList.toggle('btn-active', btn.getAttribute('data-lang') === lang);
   });
-  const textMap = [
+  applyLabelMap([
     ['.page-title', t.pageTitle],
     ['#intake-heading', t.intakeHeading],
     ['#card-heading', t.cardHeading],
@@ -60,13 +76,11 @@ export function applyUiTranslations(lang, state, voiceBtn, analyzeForm) {
     ['label[for="cropInput"]', t.cropLabel],
     ['label[for="messageInput"]', t.messageLabel],
     ['label[for="fileInput"]', t.fileLabel],
-  ];
-  for (const [sel, value] of textMap) {
-    const node = document.querySelector(sel);
-    if (node) node.textContent = value;
-  }
+  ]);
   const submitBtn = analyzeForm?.querySelector('button[type="submit"]');
-  if (submitBtn) submitBtn.textContent = t.submitBtn;
+  if (submitBtn) {
+    submitBtn.textContent = t.submitBtn;
+  }
   if (voiceBtn && (!state.mediaRecorder || state.mediaRecorder.state !== 'recording')) {
     voiceBtn.textContent = t.voiceBtn;
   }

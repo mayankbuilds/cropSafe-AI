@@ -1,70 +1,106 @@
-const homeDistrict = document.getElementById('homeDistrict');
+import { populateDistricts } from './location.js';
+
+const homeDistrict = /** @type {HTMLSelectElement | null} */ (
+  document.getElementById('homeDistrict')
+);
 const homeWeatherMeta = document.getElementById('homeWeatherMeta');
 const homeSprayBadge = document.getElementById('homeSprayBadge');
 const homeSprayWindows = document.getElementById('homeSprayWindows');
-const quickForm = document.getElementById('quickTriageForm');
-const quickMessage = document.getElementById('quickMessage');
+const quickForm = /** @type {HTMLFormElement | null} */ (
+  document.getElementById('quickTriageForm')
+);
+const quickMessage = /** @type {HTMLTextAreaElement | null} */ (
+  document.getElementById('quickMessage')
+);
 
+/** @param {string} status */
 function statusLabel(status) {
-  if (status === 'avoid') return 'Avoid';
-  if (status === 'caution') return 'Caution';
+  if (status === 'avoid') {
+    return 'Avoid';
+  }
+  if (status === 'caution') {
+    return 'Caution';
+  }
   return 'Safe';
 }
 
+/** @param {string} status */
 function statusClass(status) {
-  if (status === 'avoid') return 'badge-critical';
-  if (status === 'caution') return 'badge-warning';
+  if (status === 'avoid') {
+    return 'badge-critical';
+  }
+  if (status === 'caution') {
+    return 'badge-warning';
+  }
   return 'badge-ok';
 }
 
-async function loadHomeWeather(districtId) {
-  if (!homeWeatherMeta) return;
-  homeWeatherMeta.textContent = 'Fetching live weather...';
-  const res = await fetch(`/api/weather/${encodeURIComponent(districtId)}`);
-  const data = await res.json();
-  const w = data.weather;
-  if (!w) return;
+const RAIN_AVOID_PCT = 60;
 
-  homeWeatherMeta.textContent = `${w.temperatureC}°C · Rain ${w.rainProbabilityPct}% · Wind ${w.windSpeedKmh} km/h (${w.source})`;
+/** @type {Record<string, string>} */
+const SPRAY_BADGE_LABELS = {
+  avoid: 'Do Not Spray Now',
+  caution: 'Spray With Caution',
+  safe: 'Safe Spray Window',
+};
 
-  const nowStatus = w.hourlyWindows?.[0]?.status || (w.rainProbabilityPct >= 60 ? 'avoid' : 'safe');
-  if (homeSprayBadge) {
-    homeSprayBadge.className = `badge ${statusClass(nowStatus)}`;
-    homeSprayBadge.textContent =
-      nowStatus === 'avoid'
-        ? 'Do Not Spray Now'
-        : nowStatus === 'caution'
-          ? 'Spray With Caution'
-          : 'Safe Spray Window';
+/** @param {string} nowStatus */
+function renderSprayBadge(nowStatus) {
+  if (!homeSprayBadge) {
+    return;
   }
+  homeSprayBadge.className = `badge ${statusClass(nowStatus)}`;
+  homeSprayBadge.textContent = SPRAY_BADGE_LABELS[nowStatus] || 'Safe Spray Window';
+}
 
-  if (homeSprayWindows && Array.isArray(w.hourlyWindows)) {
-    homeSprayWindows.textContent = '';
-    for (const slot of w.hourlyWindows) {
-      const pill = document.createElement('div');
-      pill.className = `window-pill window-${slot.status}`;
-      const time = document.createElement('strong');
-      time.textContent = slot.timeLabel;
-      const meta = document.createElement('span');
-      meta.textContent = `${statusLabel(slot.status)} · ${slot.rainPct}% rain · ${slot.windKmh} km/h`;
-      pill.appendChild(time);
-      pill.appendChild(meta);
-      homeSprayWindows.appendChild(pill);
-    }
+/** @param {import('./types.js').WeatherData['hourlyWindows']} slots */
+function renderHomeWindows(slots) {
+  if (!homeSprayWindows || !Array.isArray(slots)) {
+    return;
+  }
+  homeSprayWindows.textContent = '';
+  for (const slot of slots) {
+    const pill = document.createElement('div');
+    pill.className = `window-pill window-${slot.status}`;
+    const time = document.createElement('strong');
+    time.textContent = slot.timeLabel;
+    const meta = document.createElement('span');
+    meta.textContent = `${statusLabel(slot.status)} · ${slot.rainPct}% rain · ${slot.windKmh} km/h`;
+    pill.appendChild(time);
+    pill.appendChild(meta);
+    homeSprayWindows.appendChild(pill);
   }
 }
 
-async function initHome() {
-  if (!homeDistrict) return;
-  const res = await fetch('/api/districts');
-  const data = await res.json();
-  homeDistrict.textContent = '';
-  for (const d of data.districts || []) {
-    const opt = document.createElement('option');
-    opt.value = d.id;
-    opt.textContent = `${d.name}, ${d.state}`;
-    homeDistrict.appendChild(opt);
+/** @param {string} districtId */
+async function loadHomeWeather(districtId) {
+  if (!homeWeatherMeta) {
+    return;
   }
+  homeWeatherMeta.textContent = 'Fetching live weather...';
+  const res = await fetch(`/api/weather/${encodeURIComponent(districtId)}`);
+  const data = /** @type {{ weather?: import('./types.js').WeatherData }} */ (await res.json());
+  const w = data.weather;
+  if (!w) {
+    return;
+  }
+
+  homeWeatherMeta.textContent = `${w.temperatureC}°C · Rain ${w.rainProbabilityPct}% · Wind ${w.windSpeedKmh} km/h (${w.source})`;
+
+  const fallbackStatus = w.rainProbabilityPct >= RAIN_AVOID_PCT ? 'avoid' : 'safe';
+  renderSprayBadge(w.hourlyWindows?.[0]?.status || fallbackStatus);
+  renderHomeWindows(w.hourlyWindows);
+}
+
+async function initHome() {
+  if (!homeDistrict) {
+    return;
+  }
+  const res = await fetch('/api/districts');
+  const data = /** @type {{ districts?: Array<{ id: string, name: string, state: string }> }} */ (
+    await res.json()
+  );
+  populateDistricts(homeDistrict, data.districts || []);
   if (homeDistrict.value) {
     await loadHomeWeather(homeDistrict.value);
   }
@@ -78,7 +114,9 @@ quickForm?.addEventListener('submit', (e) => {
   const msg = quickMessage?.value.trim() || '';
   const url = new URL('/app', window.location.origin);
   url.searchParams.set('district', dist);
-  if (msg) url.searchParams.set('q', msg);
+  if (msg) {
+    url.searchParams.set('q', msg);
+  }
   window.location.href = url.toString();
 });
 

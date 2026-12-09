@@ -16,4 +16,15 @@ describe('LruTtlCache', () => {
     expect(cache.get('a')).toBeUndefined();
     vi.useRealTimers();
   });
+
+  it('updates existing keys and hashes deterministic cache keys', () => {
+    const cache = new LruTtlCache<number>(2, 5000);
+    cache.set('x', 10);
+    cache.set('x', 20);
+    expect(cache.get('x')).toBe(20);
+    const h1 = LruTtlCache.hashKey({ a: 1, b: 'two' });
+    const h2 = LruTtlCache.hashKey({ a: 1, b: 'two' });
+    expect(h1).toBe(h2);
+    expect(h1).toHaveLength(64);
+  });
 });

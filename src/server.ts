@@ -1,6 +1,7 @@
 import { createApp } from './app.js';
+import { SERVER_DEFAULTS } from './domain/constants.js';
 
-const port = Number(process.env.PORT || 8080);
+const port = Number(process.env.PORT ?? SERVER_DEFAULTS.PORT);
 const app = createApp();
 
 app.listen(port, '0.0.0.0', () => {

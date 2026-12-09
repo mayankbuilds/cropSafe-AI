@@ -1,14 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { SCHEMA_LIMITS, VERIFY_CONFIG } from './constants.js';
 import {
   redactUnverifiedPhones,
   resolveVerifiedContacts,
-  type ContactKey,
   type VerifiedContact,
 } from './contacts.js';
 import { evaluateDeterministicHazards, type HazardFlag } from './rules.js';
 import type { GeminiExtraction, Language, WeatherSnapshot } from './schema.js';
 
-export interface VerifiedFact {
+interface VerifiedFact {
   claim: string;
   evidenceQuote: string;
   status: 'grounded' | 'weather_verified' | 'unverified';
@@ -50,16 +50,22 @@ function normalizeText(input: string): string {
 
 export function isQuoteGrounded(quote: string, sourceText: string): boolean {
   const normQuote = normalizeText(quote);
-  if (normQuote.length < 4) return false;
+  if (normQuote.length < VERIFY_CONFIG.MIN_QUOTE_CHARS) {
+    return false;
+  }
   const normSource = normalizeText(sourceText);
-  if (normSource.includes(normQuote)) return true;
+  if (normSource.includes(normQuote)) {
+    return true;
+  }
 
   // Fallback token-overlap check (>= 75% of quote words appear in source)
   const qTokens = normQuote.split(' ').filter((w) => w.length > 2);
-  if (qTokens.length === 0) return false;
+  if (qTokens.length === 0) {
+    return false;
+  }
   const sourceSet = new Set(normSource.split(' '));
   const matched = qTokens.filter((t) => sourceSet.has(t)).length;
-  return matched / qTokens.length >= 0.75;
+  return matched / qTokens.length >= VERIFY_CONFIG.TOKEN_MATCH_RATIO;
 }
 
 function verifyExtractedFacts(
@@ -87,7 +93,9 @@ function verifyExtractedFacts(
 
   const groundedCount = facts.filter((f) => f.status !== 'unverified').length;
   const groundingScorePct =
-    facts.length > 0 ? Math.round((groundedCount / facts.length) * 100) : 100;
+    facts.length > 0
+      ? Math.round((groundedCount / facts.length) * SCHEMA_LIMITS.MAX_PCT)
+      : SCHEMA_LIMITS.MAX_PCT;
   return { facts, groundingScorePct };
 }
 
@@ -108,80 +116,123 @@ function buildSanitizedTranslations(extraction: GeminiExtraction) {
   };
 }
 
-export function buildVerifiedActionCard(params: {
+function buildAuditHash(params: {
+  districtId: string;
+  sourceMessage: string;
+  hazards: HazardFlag[];
+  contacts: VerifiedContact[];
+  severity: string;
+}): string {
+  const payload = JSON.stringify({
+    district: params.districtId,
+    sourceHash: createHash('sha256').update(params.sourceMessage).digest('hex'),
+    hazards: params.hazards.map((h) => h.code),
+    severity: params.severity,
+    contacts: params.contacts.map((c) => c.number),
+  });
+  return createHash('sha256').update(payload).digest('hex');
+}
+
+function buildShareArtifacts(params: {
+  contacts: ActionCard['contacts'];
+  severity: ActionCard['severity'];
+  weather: WeatherSnapshot;
+  summary: string;
+  cropOrContext: string;
+}): { smsText: string; icsEvent: string } {
+  const topHelpline = params.contacts[0]
+    ? `${params.contacts[0].name}: ${params.contacts[0].number}`
+    : 'KCC: 1800-180-1551';
+  const smsText = `[CropSafe AI ${params.severity.toUpperCase()}] ${params.weather.districtName}: ${params.summary.slice(0, VERIFY_CONFIG.SMS_MAX_CHARS)} | Helpline: ${topHelpline}`;
+  const icsEvent = buildIcsReminder({
+    title: `CropSafe AI Check: ${params.cropOrContext}`,
+    description: `${params.summary}\\nHelpline: ${topHelpline}`,
+    location: `${params.weather.districtName}, ${params.weather.state}`,
+  });
+  return { smsText, icsEvent };
+}
+
+interface BuildCardParams {
   extraction: GeminiExtraction;
   sourceMessage: string;
   weather: WeatherSnapshot;
   language: Language;
   mode: 'gemini' | 'offline_fallback';
   acknowledgeRisk?: boolean;
-}): ActionCard {
-  const ruleEval = evaluateDeterministicHazards({
-    message: params.sourceMessage,
+}
+
+function buildVerifiedMetadata(
+  params: BuildCardParams,
+  contacts: ActionCard['contacts'],
+  hazards: HazardFlag[],
+  severity: ActionCard['severity'],
+  summary: string,
+) {
+  const share = buildShareArtifacts({
+    contacts,
+    severity,
     weather: params.weather,
-    sprayIntendedFromAi: params.extraction.sprayIntended,
-    chemicalMentioned: params.extraction.chemicalMentioned,
+    summary,
+    cropOrContext: params.extraction.cropOrContext,
   });
+  const auditHash = buildAuditHash({
+    districtId: params.weather.districtId,
+    sourceMessage: params.sourceMessage,
+    hazards,
+    contacts,
+    severity,
+  });
+  return { ...share, auditHash };
+}
 
-  const combinedContactKeys: ContactKey[] = [
-    ...params.extraction.recommendedContactKeys,
+export function buildVerifiedActionCard(params: BuildCardParams): ActionCard {
+  const { extraction, sourceMessage, weather, language, mode, acknowledgeRisk } = params;
+  const ruleEval = evaluateDeterministicHazards({
+    message: sourceMessage,
+    weather,
+    sprayIntendedFromAi: extraction.sprayIntended,
+    chemicalMentioned: extraction.chemicalMentioned,
+  });
+  const contacts = resolveVerifiedContacts([
+    ...extraction.recommendedContactKeys,
     ...ruleEval.extraContacts,
-  ];
-  const contacts = resolveVerifiedContacts(combinedContactKeys);
-  const { facts: verifiedFacts, groundingScorePct } = verifyExtractedFacts(
-    params.extraction,
-    params.sourceMessage,
-    params.weather,
+  ]);
+  const { facts, groundingScorePct } = verifyExtractedFacts(extraction, sourceMessage, weather);
+  const translations = buildSanitizedTranslations(extraction);
+  const finalSeverity: ActionCard['severity'] = ruleEval.hazards.some(
+    (h) => h.severity === 'critical',
+  )
+    ? 'critical'
+    : extraction.severity;
+  const active = translations[language];
+  const meta = buildVerifiedMetadata(
+    params,
+    contacts,
+    ruleEval.hazards,
+    finalSeverity,
+    active.summary,
   );
-  const translations = buildSanitizedTranslations(params.extraction);
-
-  // Escalate severity if deterministic critical hazard triggered
-  const hasCriticalHazard = ruleEval.hazards.some((h) => h.severity === 'critical');
-  const finalSeverity = hasCriticalHazard ? 'critical' : params.extraction.severity;
-
-  const activeTranslation = translations[params.language];
-  const riskAcknowledged = !ruleEval.requiresRiskAck || Boolean(params.acknowledgeRisk);
-
-  const auditPayload = JSON.stringify({
-    district: params.weather.districtId,
-    sourceHash: createHash('sha256').update(params.sourceMessage).digest('hex'),
-    hazards: ruleEval.hazards.map((h) => h.code),
-    severity: finalSeverity,
-    contacts: contacts.map((c) => c.number),
-  });
-  const auditHash = createHash('sha256').update(auditPayload).digest('hex');
-
-  const topHelpline = contacts[0]
-    ? `${contacts[0].name}: ${contacts[0].number}`
-    : 'KCC: 1800-180-1551';
-  const smsText = `[CropSafe AI ${finalSeverity.toUpperCase()}] ${params.weather.districtName}: ${activeTranslation.summary.slice(0, 120)} | Helpline: ${topHelpline}`;
-
-  const icsEvent = buildIcsReminder({
-    title: `CropSafe AI Check: ${params.extraction.cropOrContext}`,
-    description: `${activeTranslation.summary}\\nHelpline: ${topHelpline}`,
-    location: `${params.weather.districtName}, ${params.weather.state}`,
-  });
 
   return {
-    id: `fs_${randomUUID().slice(0, 12)}`,
+    id: `fs_${randomUUID().slice(0, VERIFY_CONFIG.CARD_ID_SLICE)}`,
     createdAt: new Date().toISOString(),
-    language: params.language,
+    language,
     severity: finalSeverity,
-    cropOrContext: params.extraction.cropOrContext,
-    summary: activeTranslation.summary,
+    cropOrContext: extraction.cropOrContext,
+    summary: active.summary,
     translations,
-    steps: activeTranslation.steps,
-    facts: verifiedFacts,
+    steps: active.steps,
+    facts,
     hazards: ruleEval.hazards,
     contacts,
-    weather: params.weather,
+    weather,
     requiresRiskAck: ruleEval.requiresRiskAck,
-    riskAcknowledged,
-    auditHash,
+    riskAcknowledged: !ruleEval.requiresRiskAck || Boolean(acknowledgeRisk),
+    auditHash: meta.auditHash,
     groundingScorePct,
-    smsText,
-    icsEvent,
-    mode: params.mode,
+    smsText: meta.smsText,
+    icsEvent: meta.icsEvent,
+    mode,
   };
 }
 
@@ -190,9 +241,9 @@ function buildIcsReminder(params: {
   description: string;
   location: string;
 }): string {
-  const start = new Date(Date.now() + 2 * 3600_000);
-  const end = new Date(start.getTime() + 1800_000);
-  const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  const start = new Date(Date.now() + VERIFY_CONFIG.ICS_DELAY_MS);
+  const end = new Date(start.getTime() + VERIFY_CONFIG.ICS_DURATION_MS);
+  const fmt = (d: Date) => `${d.toISOString().replace(/[-:]/g, '').split('.')[0] ?? ''}Z`;
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',

@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { WeatherSnapshot } from '../../src/domain/schema.js';
-import { buildOfflineExtraction, extractStructuredGuidance } from '../../src/services/gemini.js';
+import {
+  answerFollowUpQuestion,
+  buildOfflineExtraction,
+  extractStructuredGuidance,
+} from '../../src/services/gemini.js';
 
 const mockGenerateContent = vi.fn();
 
@@ -92,5 +96,77 @@ describe('gemini & offline extraction service', () => {
     });
     expect(res.mode).toBe('offline_fallback');
     expect(res.extraction.recommendedContactKeys).toContain('PMFBY');
+  });
+
+  it('recovers when Gemini succeeds on the second attempt and rejects empty/invalid JSON', async () => {
+    mockGenerateContent.mockReset();
+    mockGenerateContent.mockRejectedValueOnce(new Error('Transient 503')).mockResolvedValueOnce({
+      text: JSON.stringify({
+        severity: 'moderate',
+        cropOrContext: 'Mustard Aphids',
+        summaryEn: 'Inspect undersides of leaves and consult KCC before spraying.',
+        summaryHi: 'पत्ती के निचले हिस्से की जांच करें।',
+        summaryBn: 'পাতার নিচের অংশ পরীক্ষা করুন।',
+        stepsEn: ['Check aphid density', 'Avoid spraying in high wind'],
+        stepsHi: ['माहू की जांच करें'],
+        stepsBn: ['জাবপোকা পরীক্ষা করুন'],
+        facts: [],
+        recommendedContactKeys: ['KCC'],
+        sprayIntended: false,
+      }),
+    });
+
+    const recovered = await extractStructuredGuidance({
+      message: 'Aphids on mustard',
+      weather: wetWeather,
+      apiKey: 'AIzaSyFakeTestKeyForUnitTests123',
+    });
+    expect(recovered.mode).toBe('gemini');
+    expect(recovered.extraction.cropOrContext).toBe('Mustard Aphids');
+
+    mockGenerateContent.mockResolvedValue({ text: '' });
+    const emptyRes = await extractStructuredGuidance({
+      message: 'Aphids on mustard',
+      weather: wetWeather,
+      apiKey: 'AIzaSyFakeTestKeyForUnitTests123',
+    });
+    expect(emptyRes.mode).toBe('offline_fallback');
+  });
+
+  it('answers follow-up questions via Gemini with phone redaction and offline fallback', async () => {
+    mockGenerateContent.mockReset();
+    mockGenerateContent.mockResolvedValueOnce({
+      text: 'Wear gloves and mask. Never call 9999999999; call 1800-180-1551.',
+    });
+
+    const live = await answerFollowUpQuestion({
+      question: 'What PPE should I wear?',
+      language: 'en',
+      weather: wetWeather,
+      contextSummary: 'Paddy blast spray check',
+      apiKey: 'AIzaSyFakeTestKeyForUnitTests123',
+    });
+    expect(live.mode).toBe('gemini');
+    expect(live.reply).not.toContain('9999999999');
+    expect(live.reply).toContain('1800-180-1551');
+
+    mockGenerateContent.mockResolvedValueOnce({ text: '   ' });
+    const emptyFallback = await answerFollowUpQuestion({
+      question: 'Can I use neem oil instead?',
+      language: 'hi',
+      weather: wetWeather,
+      apiKey: 'AIzaSyFakeTestKeyForUnitTests123',
+    });
+    expect(emptyFallback.mode).toBe('offline_fallback');
+    expect(emptyFallback.reply.length).toBeGreaterThan(10);
+
+    const offlineBn = await answerFollowUpQuestion({
+      question: 'When is safe spray time?',
+      language: 'bn',
+      weather: wetWeather,
+      apiKey: '',
+    });
+    expect(offlineBn.mode).toBe('offline_fallback');
+    expect(offlineBn.reply.length).toBeGreaterThan(10);
   });
 });

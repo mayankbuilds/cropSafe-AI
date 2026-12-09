@@ -16,6 +16,6 @@ CropSafe AI implements defense-in-depth across intake, AI processing, verificati
    - Client rendering uses `textContent` only (zero `innerHTML` with model or user strings).
 4. **Server-Enforced Risk Gate & Rate Limiting:**
    - `POST /api/dispatch` returns `422 risk_acknowledgement_required` on critical hazards until explicitly acknowledged.
-   - Per-IP sliding-window rate limiting via `express-rate-limit` on `/api/*`.
+   - `app.set('trust proxy', 1)` ensures `express-rate-limit` uses the proxy-verified client IP on `/api/*` (preventing `X-Forwarded-For` spoofing).
 5. **Secret Hygiene:**
    - `GEMINI_API_KEY` is read exclusively server-side via environment variables and never exposed to the browser.

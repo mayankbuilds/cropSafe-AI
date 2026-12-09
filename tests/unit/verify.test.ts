@@ -56,4 +56,33 @@ describe('verify & ActionCard builder', () => {
     expect(card.facts.some((f) => f.status === 'unverified')).toBe(true);
     expect(card.icsEvent).toContain('BEGIN:VCALENDAR');
   });
+
+  it('handles quote edge cases, token overlap, weather_verified facts, and acked cards', () => {
+    expect(isQuoteGrounded('ab', 'ab cd ef')).toBe(false);
+    expect(isQuoteGrounded('...', 'some text')).toBe(false);
+    expect(
+      isQuoteGrounded(
+        'yellow blast spots paddy',
+        'I observed yellow blast spots across the paddy field',
+      ),
+    ).toBe(true);
+    expect(isQuoteGrounded('completely unrelated tokens', 'rice field sunny')).toBe(false);
+
+    const card = buildVerifiedActionCard({
+      extraction: {
+        ...sampleExtraction,
+        severity: 'low',
+        sprayIntended: false,
+        facts: [{ claim: 'Weather checked', evidenceQuote: 'Heavy rain showers expected' }],
+      },
+      sourceMessage: 'General paddy crop check',
+      weather: { ...sampleWeather, rainProbabilityPct: 10, windSpeedKmh: 6 },
+      language: 'hi',
+      mode: 'gemini',
+      acknowledgeRisk: true,
+    });
+    expect(card.severity).toBe('low');
+    expect(card.riskAcknowledged).toBe(true);
+    expect(card.facts.some((f) => f.status === 'weather_verified')).toBe(true);
+  });
 });

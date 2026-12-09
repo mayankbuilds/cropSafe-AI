@@ -1,6 +1,7 @@
+import { FILE_MAGIC, SECURITY_LIMITS } from './constants.js';
 import type { AllowedMimeType } from './schema.js';
 
-export const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
+export const MAX_FILE_BYTES = SECURITY_LIMITS.MAX_FILE_BYTES;
 
 /**
  * Decodes base64 (stripping optional data-URL prefix) and verifies the
@@ -31,25 +32,39 @@ export function validateAttachmentMagicBytes(
 }
 
 const MAGIC_CHECKERS: Record<AllowedMimeType, (buf: Buffer) => boolean> = {
-  'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
-  'image/png': (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,
+  'image/jpeg': (b) =>
+    b[0] === FILE_MAGIC.JPEG_0 && b[1] === FILE_MAGIC.JPEG_1 && b[2] === FILE_MAGIC.JPEG_2,
+  'image/png': (b) =>
+    b[0] === FILE_MAGIC.PNG_0 &&
+    b[1] === FILE_MAGIC.PNG_1 &&
+    b[2] === FILE_MAGIC.PNG_2 &&
+    b[3] === FILE_MAGIC.PNG_3,
   'image/webp': (b) =>
-    b.byteLength >= 12 &&
-    b.subarray(0, 4).toString('ascii') === 'RIFF' &&
-    b.subarray(8, 12).toString('ascii') === 'WEBP',
-  'application/pdf': (b) => b.subarray(0, 4).toString('ascii') === '%PDF',
-  'audio/webm': (b) => b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3,
-  'audio/ogg': (b) => b.subarray(0, 4).toString('ascii') === 'OggS',
+    b.byteLength >= FILE_MAGIC.MIN_RIFF_WEBP_BYTES &&
+    b.subarray(0, FILE_MAGIC.MIN_HEADER_BYTES).toString('ascii') === 'RIFF' &&
+    b.subarray(FILE_MAGIC.RIFF_WEBP_OFFSET, FILE_MAGIC.MIN_RIFF_WEBP_BYTES).toString('ascii') ===
+      'WEBP',
+  'application/pdf': (b) => b.subarray(0, FILE_MAGIC.MIN_HEADER_BYTES).toString('ascii') === '%PDF',
+  'audio/webm': (b) =>
+    b[0] === FILE_MAGIC.WEBM_0 &&
+    b[1] === FILE_MAGIC.WEBM_1 &&
+    b[2] === FILE_MAGIC.WEBM_2 &&
+    b[3] === FILE_MAGIC.WEBM_3,
+  'audio/ogg': (b) => b.subarray(0, FILE_MAGIC.MIN_HEADER_BYTES).toString('ascii') === 'OggS',
   'audio/wav': (b) =>
-    b.byteLength >= 12 &&
-    b.subarray(0, 4).toString('ascii') === 'RIFF' &&
-    b.subarray(8, 12).toString('ascii') === 'WAVE',
+    b.byteLength >= FILE_MAGIC.MIN_RIFF_WEBP_BYTES &&
+    b.subarray(0, FILE_MAGIC.MIN_HEADER_BYTES).toString('ascii') === 'RIFF' &&
+    b.subarray(FILE_MAGIC.RIFF_WEBP_OFFSET, FILE_MAGIC.MIN_RIFF_WEBP_BYTES).toString('ascii') ===
+      'WAVE',
   'audio/mpeg': (b) =>
-    b.subarray(0, 3).toString('ascii') === 'ID3' ||
-    (b[0] === 0xff && ((b[1] ?? 0) & 0xe0) === 0xe0),
+    b.subarray(0, FILE_MAGIC.MIN_JPEG_BYTES).toString('ascii') === 'ID3' ||
+    (b[0] === FILE_MAGIC.JPEG_0 &&
+      ((b[1] ?? 0) & FILE_MAGIC.JPEG_EXIF_MASK) === FILE_MAGIC.JPEG_EXIF_MASK),
 };
 
 function matchesMagicBytes(buf: Buffer, mime: AllowedMimeType): boolean {
-  if (buf.byteLength < 4) return false;
+  if (buf.byteLength < FILE_MAGIC.MIN_HEADER_BYTES) {
+    return false;
+  }
   return MAGIC_CHECKERS[mime](buf);
 }

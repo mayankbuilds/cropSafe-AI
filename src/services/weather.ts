@@ -1,19 +1,37 @@
+import {
+  AI_TIMEOUTS_MS,
+  CACHE_CONFIG,
+  WEATHER_CONFIG,
+  WEATHER_THRESHOLDS,
+} from '../domain/constants.js';
 import { DISTRICTS, findDistrict, type DistrictInfo } from '../domain/districts.js';
 import type { HourlyWindow, WeatherSnapshot } from '../domain/schema.js';
 import { LruTtlCache } from './cache.js';
+import { searchIndianLocations } from './geocoding.js';
 
-export { DISTRICTS, findDistrict, type DistrictInfo };
+export { DISTRICTS, findDistrict, searchIndianLocations, type DistrictInfo };
 
-const weatherCache = new LruTtlCache<WeatherSnapshot>(32, 10 * 60_000);
+const weatherCache = new LruTtlCache<WeatherSnapshot>(
+  CACHE_CONFIG.WEATHER_MAX_ENTRIES,
+  CACHE_CONFIG.WEATHER_TTL_MS,
+);
 
 function describeWeather(tempC: number, rainPct: number, windKmh: number): string {
   const parts: string[] = [];
-  if (rainPct >= 60) parts.push('High rain probability');
-  else if (rainPct >= 30) parts.push('Possible scattered showers');
-  else parts.push('Dry conditions');
+  if (rainPct >= WEATHER_THRESHOLDS.RAIN_AVOID_PCT) {
+    parts.push('High rain probability');
+  } else if (rainPct >= WEATHER_THRESHOLDS.RAIN_CAUTION_PCT) {
+    parts.push('Possible scattered showers');
+  } else {
+    parts.push('Dry conditions');
+  }
 
-  if (windKmh >= 20) parts.push('strong wind');
-  if (tempC >= 40) parts.push('extreme heatwave');
+  if (windKmh >= WEATHER_THRESHOLDS.WIND_AVOID_KMH) {
+    parts.push('strong wind');
+  }
+  if (tempC >= WEATHER_THRESHOLDS.HEATWAVE_AVOID_C) {
+    parts.push('extreme heatwave');
+  }
   return parts.join(', ');
 }
 
@@ -22,119 +40,45 @@ function classifySprayWindow(
   rainPct: number,
   windKmh: number,
 ): HourlyWindow['status'] {
-  if (rainPct >= 60 || windKmh >= 20 || tempC >= 40) return 'avoid';
-  if (rainPct >= 30 || windKmh >= 14 || tempC >= 35) return 'caution';
+  if (
+    rainPct >= WEATHER_THRESHOLDS.RAIN_AVOID_PCT ||
+    windKmh >= WEATHER_THRESHOLDS.WIND_AVOID_KMH ||
+    tempC >= WEATHER_THRESHOLDS.HEATWAVE_AVOID_C
+  ) {
+    return 'avoid';
+  }
+  if (
+    rainPct >= WEATHER_THRESHOLDS.RAIN_CAUTION_PCT ||
+    windKmh >= WEATHER_THRESHOLDS.WIND_CAUTION_KMH ||
+    tempC >= WEATHER_THRESHOLDS.HEAT_CAUTION_C
+  ) {
+    return 'caution';
+  }
   return 'safe';
 }
 
 function buildFallbackWindows(tempC: number, rainPct: number, windKmh: number): HourlyWindow[] {
-  return [
-    {
-      timeLabel: 'Now',
-      tempC,
-      rainPct,
-      windKmh,
-      status: classifySprayWindow(tempC, rainPct, windKmh),
-    },
-    {
-      timeLabel: '+3h',
-      tempC: Math.max(15, tempC - 2),
-      rainPct: Math.max(0, rainPct - 10),
-      windKmh: Math.max(4, windKmh - 2),
-      status: classifySprayWindow(
-        Math.max(15, tempC - 2),
-        Math.max(0, rainPct - 10),
-        Math.max(4, windKmh - 2),
-      ),
-    },
-    {
-      timeLabel: '+6h',
-      tempC: Math.max(14, tempC - 4),
-      rainPct: Math.max(0, rainPct - 15),
-      windKmh: Math.max(4, windKmh - 4),
-      status: classifySprayWindow(
-        Math.max(14, tempC - 4),
-        Math.max(0, rainPct - 15),
-        Math.max(4, windKmh - 4),
-      ),
-    },
-    {
-      timeLabel: '+9h',
-      tempC: Math.max(14, tempC - 3),
-      rainPct: Math.max(0, rainPct - 10),
-      windKmh: Math.max(5, windKmh - 3),
-      status: classifySprayWindow(
-        Math.max(14, tempC - 3),
-        Math.max(0, rainPct - 10),
-        Math.max(5, windKmh - 3),
-      ),
-    },
+  const slots = [
+    { label: 'Now', dTemp: 0, dRain: 0, dWind: 0, minT: 15, minW: 4 },
+    { label: '+3h', dTemp: 2, dRain: 10, dWind: 2, minT: 15, minW: 4 },
+    { label: '+6h', dTemp: 4, dRain: 15, dWind: 4, minT: 14, minW: 4 },
+    { label: '+9h', dTemp: 3, dRain: 10, dWind: 3, minT: 14, minW: 5 },
   ];
-}
-
-export interface GeocodedLocation {
-  id: string;
-  name: string;
-  state: string;
-  latitude: number;
-  longitude: number;
-}
-
-export async function searchIndianLocations(
-  query: string,
-  fetchFn?: typeof fetch,
-): Promise<GeocodedLocation[]> {
-  const clean = query.trim();
-  if (clean.length < 2) return [];
-
-  const doFetch = fetchFn ?? fetch;
-  const url =
-    `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(clean)}` +
-    `&count=6&language=en&format=json&countryCode=IN`;
-
-  try {
-    const res = await doFetch(url, { signal: AbortSignal.timeout(3500) });
-    if (!res.ok) throw new Error(`Open-Meteo Geocoding HTTP ${res.status}`);
-    const data = (await res.json()) as {
-      results?: Array<{
-        id?: number;
-        name?: string;
-        admin1?: string;
-        latitude?: number;
-        longitude?: number;
-      }>;
+  return slots.map((s) => {
+    const t = Math.max(s.minT, tempC - s.dTemp);
+    const r = Math.max(0, rainPct - s.dRain);
+    const w = Math.max(s.minW, windKmh - s.dWind);
+    return {
+      timeLabel: s.label,
+      tempC: t,
+      rainPct: r,
+      windKmh: w,
+      status: classifySprayWindow(t, r, w),
     };
-    const results = (data.results ?? [])
-      .filter(
-        (r) =>
-          typeof r.name === 'string' &&
-          typeof r.latitude === 'number' &&
-          typeof r.longitude === 'number',
-      )
-      .map((r) => ({
-        id: `geo-${r.id ?? `${r.latitude?.toFixed(2)}-${r.longitude?.toFixed(2)}`}`,
-        name: r.name as string,
-        state: r.admin1 || 'India',
-        latitude: r.latitude as number,
-        longitude: r.longitude as number,
-      }));
-    if (results.length > 0) return results;
-  } catch {
-    // Fall back to local district filter when geocoding is unreachable
-  }
-
-  const qLower = clean.toLowerCase();
-  return DISTRICTS.filter(
-    (d) => d.name.toLowerCase().includes(qLower) || d.state.toLowerCase().includes(qLower),
-  ).map((d) => ({
-    id: d.id,
-    name: d.name,
-    state: d.state,
-    latitude: d.latitude,
-    longitude: d.longitude,
-  }));
+  });
 }
 
+/** Fetch live Open-Meteo weather and 9h spray windows for custom GPS coordinates. */
 export async function fetchCoordinatesWeather(
   params: {
     latitude: number;
@@ -146,11 +90,11 @@ export async function fetchCoordinatesWeather(
   fetchFn?: typeof fetch,
 ): Promise<WeatherSnapshot> {
   const customId =
-    params.districtId || `coords-${params.latitude.toFixed(2)}-${params.longitude.toFixed(2)}`;
+    params.districtId ?? `coords-${params.latitude.toFixed(2)}-${params.longitude.toFixed(2)}`;
   const point: DistrictInfo = {
     id: customId,
-    name: params.name?.trim() || 'Custom Location',
-    state: params.state?.trim() || 'India',
+    name: params.name?.trim() ?? 'Custom Location',
+    state: params.state?.trim() ?? 'India',
     latitude: params.latitude,
     longitude: params.longitude,
     fallbackTempC: 30,
@@ -160,12 +104,12 @@ export async function fetchCoordinatesWeather(
   return fetchWeatherForPoint(point, fetchFn);
 }
 
+/** Fetch live Open-Meteo weather and 9h spray windows for a preset district. */
 export async function fetchDistrictWeather(
   districtId: string,
   fetchFn?: typeof fetch,
 ): Promise<WeatherSnapshot> {
-  const district = findDistrict(districtId);
-  return fetchWeatherForPoint(district, fetchFn);
+  return fetchWeatherForPoint(findDistrict(districtId), fetchFn);
 }
 
 interface OpenMeteoForecast {
@@ -177,24 +121,46 @@ interface OpenMeteoForecast {
   };
 }
 
+function buildHourlySlot(
+  offset: number,
+  series: { temps: number[]; winds: number[]; probs: number[] },
+  defaults: { tempC: number; rainPct: number; windKmh: number },
+): HourlyWindow {
+  const t = Math.round(series.temps[offset] ?? defaults.tempC);
+  const r = Math.round(series.probs[offset] ?? defaults.rainPct);
+  const w = Math.round(series.winds[offset] ?? defaults.windKmh);
+  return {
+    timeLabel: offset === 0 ? 'Now' : `+${offset}h`,
+    tempC: t,
+    rainPct: r,
+    windKmh: w,
+    status: classifySprayWindow(t, r, w),
+  };
+}
+
+function extractHourlySeries(data: OpenMeteoForecast, fallbackRainPct: number) {
+  const hourly = data.hourly ?? {};
+  const probs = hourly.precipitation_probability ?? [];
+  const rainPct =
+    probs.length > 0
+      ? Math.max(...probs.slice(0, WEATHER_CONFIG.FALLBACK_SLOT_HOURS))
+      : fallbackRainPct;
+  return {
+    temps: hourly.temperature_2m ?? [],
+    winds: hourly.wind_speed_10m ?? [],
+    probs,
+    rainPct,
+  };
+}
+
 function buildLiveSnapshot(district: DistrictInfo, data: OpenMeteoForecast): WeatherSnapshot {
   const tempC = Math.round(data.current?.temperature_2m ?? district.fallbackTempC);
   const windKmh = Math.round(data.current?.wind_speed_10m ?? district.fallbackWindKmh);
-  const probs = data.hourly?.precipitation_probability ?? [];
-  const rainPct = probs.length > 0 ? Math.max(...probs.slice(0, 6)) : district.fallbackRainPct;
+  const { temps, winds, probs, rainPct } = extractHourlySeries(data, district.fallbackRainPct);
 
-  const hourlyWindows: HourlyWindow[] = [0, 3, 6, 9].map((offset) => {
-    const t = Math.round(data.hourly?.temperature_2m?.[offset] ?? tempC);
-    const r = Math.round(probs[offset] ?? rainPct);
-    const w = Math.round(data.hourly?.wind_speed_10m?.[offset] ?? windKmh);
-    return {
-      timeLabel: offset === 0 ? 'Now' : `+${offset}h`,
-      tempC: t,
-      rainPct: r,
-      windKmh: w,
-      status: classifySprayWindow(t, r, w),
-    };
-  });
+  const hourlyWindows = WEATHER_CONFIG.WINDOW_OFFSETS_HOURS.map((offset) =>
+    buildHourlySlot(offset, { temps, winds, probs }, { tempC, rainPct, windKmh }),
+  );
 
   return {
     districtId: district.id,
@@ -243,7 +209,9 @@ async function fetchWeatherForPoint(
 ): Promise<WeatherSnapshot> {
   if (!fetchFn) {
     const cached = weatherCache.get(district.id);
-    if (cached) return cached;
+    if (cached) {
+      return cached;
+    }
   }
 
   const doFetch = fetchFn ?? fetch;
@@ -252,11 +220,17 @@ async function fetchWeatherForPoint(
     `&current=temperature_2m,wind_speed_10m&hourly=temperature_2m,precipitation_probability,wind_speed_10m&forecast_days=1`;
 
   try {
-    const res = await doFetch(url, { signal: AbortSignal.timeout(3000) });
-    if (!res.ok) throw new Error(`Open-Meteo HTTP ${res.status}`);
+    const res = await doFetch(url, {
+      signal: AbortSignal.timeout(AI_TIMEOUTS_MS.OPEN_METEO_FORECAST),
+    });
+    if (!res.ok) {
+      throw new Error(`Open-Meteo HTTP ${res.status}`);
+    }
     const data = (await res.json()) as OpenMeteoForecast;
     const snap = buildLiveSnapshot(district, data);
-    if (!fetchFn) weatherCache.set(district.id, snap);
+    if (!fetchFn) {
+      weatherCache.set(district.id, snap);
+    }
     return snap;
   } catch {
     return buildFallbackSnapshot(district);
